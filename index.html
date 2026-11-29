@@ -1052,6 +1052,42 @@
     e.preventDefault(); ci.sendKeyEvent(c, false);
   });
 
+  // ── 게임패드 (블루투스·MFi 컨트롤러) ──
+  // 버튼 이름 기준: A=Enter, B=Esc, X=Space, Y=Shift, L1=Tab, R1=F1, 방향키·왼쪽 스틱=방향키
+  const GP_BTN = { 0: 257, 1: 256, 2: 32, 3: 340, 4: 258, 5: 290, 8: 258, 9: 256, 12: 265, 13: 264, 14: 263, 15: 262 };
+  const gpDown = new Set(); let gpLoop = 0, gpToastDone = false;
+  function gpPoll() {
+    gpLoop = 0;
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const want = new Set();
+    for (const gp of pads) {
+      if (!gp || !gp.connected) continue;
+      for (const k in GP_BTN) { const b = gp.buttons[k]; if (b && (b.pressed || b.value > 0.5)) want.add(GP_BTN[k]); }
+      const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+      if (ax < -0.5) want.add(263); if (ax > 0.5) want.add(262);
+      if (ay < -0.5) want.add(265); if (ay > 0.5) want.add(264);
+      // L2 = 퀵저장, R2 = 퀵로드(두 번)
+      const l2 = gp.buttons[6], r2 = gp.buttons[7];
+      const l2p = !!(l2 && (l2.pressed || l2.value > 0.6)), r2p = !!(r2 && (r2.pressed || r2.value > 0.6));
+      if (l2p && !gpDown.has("L2")) quickSave(); if (r2p && !gpDown.has("R2")) quickLoad();
+      if (l2p) want.add("L2"); if (r2p) want.add("R2");
+    }
+    if (ci && !paused) {
+      for (const c of want) if (!gpDown.has(c) && typeof c === "number") keyDown(c);
+      for (const c of gpDown) if (!want.has(c) && typeof c === "number") keyUp(c);
+    }
+    gpDown.clear(); for (const c of want) gpDown.add(c);
+    if ([...(navigator.getGamepads ? navigator.getGamepads() : [])].some(g => g && g.connected)) gpLoop = requestAnimationFrame(gpPoll);
+  }
+  window.addEventListener("gamepadconnected", (e) => {
+    if (!gpToastDone) { toast("게임패드 연결됨 · A=Enter B=Esc X=Space Y=Shift", 2600); gpToastDone = true; }
+    if (!gpLoop) gpLoop = requestAnimationFrame(gpPoll);
+  });
+  window.addEventListener("gamepaddisconnected", () => {
+    for (const c of gpDown) if (typeof c === "number") keyUp(c);
+    gpDown.clear(); gpToastDone = false; toast("게임패드 연결 끊김", 1600);
+  });
+
   // 누르는 버튼 공통 처리 (멀티터치)
   function bindPress(el, code) {
     const ids = new Set();
