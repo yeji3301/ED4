@@ -80,7 +80,9 @@
     · <b>cue + bin</b> 형식이면 cue와 bin 파일을 <b>모두 함께</b> 선택하세요<br>
     · 디스크가 여러 장이면 모든 디스크 파일을 한 번에 선택하세요<br>
     · zip으로 받은 파일은 파일 앱에서 먼저 압축을 풀어주세요<br>
-    한 번 등록하면 이 기기에 저장돼서 다음부터 바로 시작할 수 있어요.
+    한 번 등록하면 이 기기에 저장돼서 다음부터 바로 시작할 수 있어요.<br><br>
+    <b>한글패치 (xdelta)</b><br>
+    등록한 게임 카드에서 '패치 적용'을 누르고 .xdelta 파일을 고르세요. 게임 파일을 등록할 때 패치 파일을 함께 골라도 자동으로 적용돼요.
   </div>
 </div>
 <div id="gamewrap"><div id="game"></div>
@@ -92,6 +94,7 @@
 <div id="toast"></div>
 <input type="file" id="pick" multiple hidden>
 <input type="file" id="pickBios" hidden>
+<input type="file" id="pickPatch" multiple hidden>
 <script>
 "use strict";
 // ───────── 기본 목록 ─────────
@@ -163,6 +166,7 @@ function render() {
     const el = document.createElement("div"); el.className = "card";
     const has = g.discs.length > 0;
     let meta = has ? `디스크 ${g.discs.length}장 · ${fmt(gameSize(g))}` : "아직 게임 파일이 없어요";
+    if (has && g.patches && g.patches.length) meta += " · 패치 적용됨";
     if (has && g.discsHint > 1 && g.discs.length < g.discsHint) meta += ` · 디스크 ${g.discsHint}장 중 ${g.discs.length}장만 등록됨`;
     el.innerHTML = `<h2></h2><div class="meta"></div><div class="row"></div>`;
     el.querySelector("h2").textContent = g.title; el.querySelector(".meta").textContent = meta;
@@ -171,6 +175,7 @@ function render() {
     if (has) {
       if (g.discs.length === 1) btn("시작", "pri", () => launch(g, 0));
       else g.discs.forEach((d, i) => btn(`디스크 ${i + 1}`, "pri", () => launch(g, i)));
+      btn("패치 적용", "", () => pickPatchFor(g));
       btn("파일 교체", "", () => pickFor(g));
       btn("삭제", "ghost", () => removeGame(g));
     } else {
@@ -205,7 +210,7 @@ async function buildDiscs(files, slug) {
       if (!bf) throw new Error(`'${ref}' 파일이 없어요. cue와 bin 파일을 함께 선택해 주세요`);
       used.add(bf);
       const nn = `${slug}_d${n}_t${String(j + 1).padStart(2, "0")}.bin`;
-      parts.push({ name: nn, blob: bf });
+      parts.push({ name: nn, blob: bf, orig: bf.name });
       out = out.replace(m[0], `FILE "${nn}" ${m[2]}`);
     });
     used.add(f);
@@ -216,11 +221,12 @@ async function buildDiscs(files, slug) {
   for (const f of sorted) {
     if (used.has(f)) continue;
     const ext = f.name.split(".").pop().toLowerCase(); const n = discs.length + 1;
-    if (DISC_EXT.includes(ext)) discs.push([{ name: `${slug}_d${n}.${ext}`, blob: f }]);
+    if (DISC_EXT.includes(ext)) discs.push([{ name: `${slug}_d${n}.${ext}`, blob: f, orig: f.name }]);
     else if (ext === "bin") {
       const bn = `${slug}_d${n}_t01.bin`;
-      discs.push([{ name: `${slug}_d${n}.cue`, blob: new Blob([`FILE "${bn}" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n`]) }, { name: bn, blob: f }]);
-    } else if (["zip", "7z", "rar"].includes(ext)) throw new Error("압축 파일은 파일 앱에서 먼저 풀어서 넣어주세요");
+      discs.push([{ name: `${slug}_d${n}.cue`, blob: new Blob([`FILE "${bn}" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n`]) }, { name: bn, blob: f, orig: f.name }]);
+    } else if (PATCH_EXT.test(f.name)) { /* 패치는 등록 뒤 따로 적용 */ }
+    else if (["zip", "7z", "rar"].includes(ext)) throw new Error("압축 파일은 파일 앱에서 먼저 풀어서 넣어주세요");
     else skipped.push(f.name);
   }
   if (!discs.length) throw new Error("게임 파일(chd·pbp·cue+bin·iso)을 찾지 못했어요");
@@ -254,18 +260,130 @@ async function importFiles(target, files) {
         catch (err) { await idbDelPrefix("blobs", `${g.id}/`); throw new Error("저장 공간이 부족하거나 저장에 실패했어요 (" + (err && err.name || err) + ")"); }
         done += ab.byteLength;
       }
-      fm.push({ name: p.name, size, chunks: n });
+      fm.push({ name: p.name, size, chunks: n, orig: p.orig || "" });
     }
     meta.push({ files: fm });
   }
-  g.discs = meta; g.added = Date.now();
-  const rec = { id: g.id, title: g.title, slug: g.slug, discs: g.discs, added: g.added };
-  if (g.discsHint) rec.discsHint = g.discsHint;
-  await idbPut("games", rec);
+  g.discs = meta; g.added = Date.now(); g.patches = [];
+  await saveGame(g);
   busy(false);
   toast(`'${g.title}' 등록 완료 · 디스크 ${meta.length}장` + (skipped.length ? ` (무시한 파일 ${skipped.length}개)` : ""), 4000);
+  // 패치 파일을 함께 골랐으면 이어서 적용
+  const pats = files.filter(f => PATCH_EXT.test(f.name));
+  if (pats.length) { await loadGames(); const gg = games.find(x => x.id === g.id) || g; await applyPatches(gg, pats); return; }
   await loadGames();
 }
+function saveGame(g) {
+  const rec = { id: g.id, title: g.title, slug: g.slug, discs: g.discs, added: g.added, patches: g.patches || [] };
+  if (g.discsHint) rec.discsHint = g.discsHint;
+  return idbPut("games", rec);
+}
+
+// ───────── xdelta 패치 적용 ─────────
+const PATCH_EXT = /\.(xdelta|vcdiff|xd3|delta)$/i;
+let patcherP = null;
+function loadPatcher() {
+  return patcherP || (patcherP = Promise.all(["xz.js", "vcdiff.js"].map(src => new Promise((res, rej) => {
+    const s = document.createElement("script"); s.src = src; s.onload = res;
+    s.onerror = () => { patcherP = null; rej(new Error("패치 기능을 불러오지 못했어요. 인터넷 연결을 확인해 주세요")); };
+    document.head.appendChild(s);
+  }))));
+}
+let patchTarget = null;
+function pickPatchFor(g) { patchTarget = g; const p = $("#pickPatch"); p.value = ""; p.click(); }
+$("#pickPatch").onchange = async e => {
+  const files = [...e.target.files]; if (!files.length) return;
+  try { await applyPatches(patchTarget, files); } catch (err) { busy(false); toast(err.message || String(err), 6000); }
+};
+// 저장된 조각에서 원본의 원하는 구간을 읽음 (최근 조각 몇 개는 기억)
+function chunkReader(gid, key) {
+  const cache = new Map();
+  async function chunk(i) {
+    let c = cache.get(i);
+    if (c) { cache.delete(i); cache.set(i, c); return c; }
+    const ab = await idbGet("blobs", `${gid}/${key}#${i}`);
+    if (!ab) throw new Error("원본 게임 파일을 읽지 못했어요. '파일 교체'로 다시 등록해 주세요");
+    c = new Uint8Array(ab); cache.set(i, c);
+    if (cache.size > 8) cache.delete(cache.keys().next().value);
+    return c;
+  }
+  return async (pos, len) => {
+    const out = new Uint8Array(len); let o = 0;
+    while (o < len) {
+      const at = pos + o, ci = Math.floor(at / CH), off = at - ci * CH;
+      const c = await chunk(ci); const k = Math.min(len - o, c.length - off);
+      if (k <= 0) throw new Error("원본 게임 파일이 손상됐어요");
+      out.set(c.subarray(off, off + k), o); o += k;
+    }
+    return out;
+  };
+}
+function discNo(str) {
+  const m = /(?:disc|disk|cd|디스크)\s*[-_#.]?\s*0?(\d)/i.exec(str || "") || /(?:^|[\s(\[_.-])d(\d)(?:[\s)\]_.-]|$)/i.exec(str || "");
+  return m ? +m[1] : 0;
+}
+async function applyPatches(g, files) {
+  const pats = files.filter(f => PATCH_EXT.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  if (!pats.length) throw new Error("xdelta 패치 파일(.xdelta)을 골라주세요");
+  if (!g.discs.length) throw new Error("먼저 원본 게임 파일을 등록해 주세요");
+  busy(true, "패치 준비 중…", 0);
+  await loadPatcher();
+  // 패치마다 적용할 디스크 정하기
+  const jobs = [];
+  for (let k = 0; k < pats.length; k++) {
+    const f = pats[k]; const u8 = new Uint8Array(await f.arrayBuffer());
+    const h = VCDiff.header(u8);
+    let n = discNo(h.sourceName) || discNo(f.name) || discNo(h.targetName);
+    if (!n) {
+      if (g.discs.length === 1) n = 1;
+      else if (pats.length === g.discs.length) n = k + 1;
+      else { busy(false); const a = prompt(`'${f.name}' 패치를 적용할 디스크 번호를 적어주세요 (1~${g.discs.length})`, "1"); if (a === null) return; n = parseInt(a, 10); }
+    }
+    if (!(n >= 1 && n <= g.discs.length)) throw new Error(`'${f.name}': 디스크 번호가 맞지 않아요`);
+    if (jobs.some(j => j.n === n)) throw new Error(`디스크 ${n}에 적용할 패치가 두 개예요. 하나씩 적용해 주세요`);
+    const disc = g.discs[n - 1];
+    const cands = disc.files.filter(x => /\.(bin|iso|img)$/i.test(x.name));
+    if (!cands.length) throw new Error("chd·pbp 형식에는 패치를 적용할 수 없어요. bin/cue 형식으로 등록해 주세요");
+    const srcBase = (h.sourceName || "").split(/[\\/]/).pop().toLowerCase();
+    const tf = cands.find(x => x.orig && x.orig.toLowerCase() === srcBase) || cands.reduce((a, b) => (b.size > a.size ? b : a));
+    jobs.push({ f, u8, n, tf });
+  }
+  let done = 0;
+  for (const j of jobs) {
+    const { f, u8, n, tf } = j;
+    if (!tf.chunks) throw new Error("예전 방식으로 저장된 게임이라 패치할 수 없어요. '파일 교체'로 다시 등록한 뒤 해주세요");
+    const label = jobs.length > 1 ? `디스크 ${n} ` : "";
+    const srcKey = tf.key || tf.name;
+    const newKey = tf.name + "~p" + Date.now().toString(36);
+    const buf = new Uint8Array(CH); let bl = 0, ci = 0, total = 0;
+    const flush = async () => { if (!bl) return; await idbPut("blobs", buf.slice(0, bl).buffer, `${g.id}/${newKey}#${ci++}`); total += bl; bl = 0; };
+    const writeOut = async u => {
+      let o = 0;
+      while (o < u.length) { const k = Math.min(CH - bl, u.length - o); buf.set(u.subarray(o, o + k), bl); bl += k; o += k; if (bl === CH) await flush(); }
+    };
+    try {
+      busy(true, `${label}패치 적용 중… 0%`, 0);
+      await VCDiff.apply(u8, tf.size, chunkReader(g.id, srcKey), writeOut,
+        pr => busy(true, `${label}패치 적용 중… ${Math.floor(pr * 100)}%`, pr));
+      await flush();
+    } catch (err) {
+      await idbDelPrefix("blobs", `${g.id}/${newKey}#`).catch(() => {});
+      busy(false);
+      const msg = (err && err.message) || String(err);
+      throw new Error((jobs.length > 1 ? `디스크 ${n}: ` : "") + msg + (done ? ` (앞의 ${done}개는 적용됐어요)` : ""));
+    }
+    // 성공: 패치된 파일로 바꾸고 원본 조각은 지움
+    tf.key = newKey; tf.size = total; tf.chunks = ci;
+    g.patches = (g.patches || []).concat([{ disc: n, name: f.name, at: Date.now() }]);
+    await saveGame(g);
+    await idbDelPrefix("blobs", `${g.id}/${srcKey}#`).catch(() => {});
+    done++;
+  }
+  busy(false);
+  toast(`패치 적용 완료! (${done}개) 이제 시작하면 패치된 게임으로 실행돼요`, 4500);
+  await loadGames();
+}
+
 async function removeGame(g) {
   if (!confirm(`'${g.title}' 게임 파일을 이 기기에서 지울까요?\n(세이브 데이터는 남아 있어요)`)) return;
   await idbDelPrefix("blobs", `${g.id}/`);
@@ -318,7 +436,7 @@ async function launch(g, discIdx) {
       if (f.chunks) {
         const u8 = new Uint8Array(f.size); let off = 0;
         for (let i = 0; i < f.chunks; i++) {
-          const ab = await idbGet("blobs", `${g.id}/${f.name}#${i}`);
+          const ab = await idbGet("blobs", `${g.id}/${f.key || f.name}#${i}`);
           if (!ab) throw new Error(lost);
           u8.set(new Uint8Array(ab), off); off += ab.byteLength;
           busy(true, `게임 읽는 중… ${fmt(done + off)} / ${fmt(total)}`, (done + off) / total);
