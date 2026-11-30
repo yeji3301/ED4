@@ -43,7 +43,7 @@
     "Create a Room": "방 만들기",
     "Rooms": "방",
     "Start Game": "게임 시작하기",
-    "Click to resume Emulator": "에뮬레이터를 다시 시작하려면 클릭하세요.",
+    "Click to resume Emulator": "▶ 화면을 눌러 이어서 하기",
     "Drop save state here to load": "저장 상태를 여기에 놓으면 로드됩니다.",
     "Loading...": "로딩 중...",
     "Download Game Core": "게임 코어 다운로드",
@@ -337,5 +337,6 @@
     "Are you sure you want to exit?": "게임 목록으로 나갈까요? (저장 안 한 진행은 사라져요)",
     "Exit": "나가기",
     "Cancel": "취소",
-    "Fullscreen": "전체 화면"
+    "Fullscreen": "전체 화면",
+    "": ""
 }

@@ -140,6 +140,11 @@ async function tx(store, mode, fn) {
 const idbGet = (st, k) => tx(st, "readonly", s => s.get(k));
 const idbPut = (st, v, k) => tx(st, "readwrite", s => k === undefined ? s.put(v) : s.put(v, k));
 const idbDel = (st, k) => tx(st, "readwrite", s => s.delete(k));
+// 한 게임의 파일 조각을 모두 지움 (키가 "게임id/..." 로 시작)
+const idbDelPrefix = (st, pre) => tx(st, "readwrite", s => s.delete(IDBKeyRange.bound(pre, pre + "\uffff")));
+// 아이폰 사파리는 파일(Blob)을 그대로 저장하면 다음 실행 때 못 읽는 경우가 있어
+// 16MB 조각의 데이터로 나눠 저장함
+const CH = window.__ps1Chunk || 16 * 1048576;
 const idbAll = st => tx(st, "readonly", s => s.getAll());
 
 // ───────── 게임 목록 화면 ─────────
@@ -233,16 +238,23 @@ async function importFiles(target, files) {
   const { discs, skipped } = await buildDiscs(files, g.slug);
   try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
   // 이전 파일 지우기
-  for (const d of g.discs) for (const f of d.files) await idbDel("blobs", `${g.id}/${f.name}`);
+  await idbDelPrefix("blobs", `${g.id}/`);
   const total = discs.reduce((a, d) => a + d.reduce((b, p) => b + p.blob.size, 0), 0); let done = 0;
   const meta = [];
   for (const d of discs) {
     const fm = [];
     for (const p of d) {
-      busy(true, `기기에 저장하는 중… (${fmt(done)} / ${fmt(total)})`, done / total);
-      try { await idbPut("blobs", p.blob, `${g.id}/${p.name}`); }
-      catch (err) { throw new Error("저장 공간이 부족하거나 저장에 실패했어요 (" + (err && err.name || err) + ")"); }
-      done += p.blob.size; fm.push({ name: p.name, size: p.blob.size });
+      const size = p.blob.size, n = Math.max(1, Math.ceil(size / CH));
+      for (let i = 0; i < n; i++) {
+        busy(true, `기기에 저장하는 중… (${fmt(done)} / ${fmt(total)})`, done / total);
+        let ab;
+        try { ab = await p.blob.slice(i * CH, Math.min(size, (i + 1) * CH)).arrayBuffer(); }
+        catch (err) { await idbDelPrefix("blobs", `${g.id}/`); throw new Error("파일을 읽다가 멈췄어요. 다시 한 번 불러와 주세요"); }
+        try { await idbPut("blobs", ab, `${g.id}/${p.name}#${i}`); }
+        catch (err) { await idbDelPrefix("blobs", `${g.id}/`); throw new Error("저장 공간이 부족하거나 저장에 실패했어요 (" + (err && err.name || err) + ")"); }
+        done += ab.byteLength;
+      }
+      fm.push({ name: p.name, size, chunks: n });
     }
     meta.push({ files: fm });
   }
@@ -256,7 +268,7 @@ async function importFiles(target, files) {
 }
 async function removeGame(g) {
   if (!confirm(`'${g.title}' 게임 파일을 이 기기에서 지울까요?\n(세이브 데이터는 남아 있어요)`)) return;
-  for (const d of g.discs) for (const f of d.files) await idbDel("blobs", `${g.id}/${f.name}`);
+  await idbDelPrefix("blobs", `${g.id}/`);
   await idbDel("games", g.id);
   toast("삭제했어요"); await loadGames();
 }
@@ -271,35 +283,58 @@ $("#btnSet").onclick = async () => {
   openSheet(`<h3>설정</h3>
     <div class="item"><div><div class="t">BIOS 파일 (선택)</div><div class="s">${bios ? "등록됨 · " + bios.name : "없음 — 없어도 대부분 게임이 실행돼요"}</div></div>
       <div class="row"><button id="bBios">${bios ? "교체" : "등록"}</button>${bios ? '<button class="ghost" id="bBiosDel">삭제</button>' : ""}</div></div>
+    <div class="item"><div><div class="t">앱 열면 바로 시작</div><div class="s">마지막에 하던 게임을 목록 없이 바로 시작해요</div></div>
+      <button id="bAuto">${autoOn() ? "켜짐" : "꺼짐"}</button></div>
     <div class="item"><div><div class="t">저장 공간</div><div class="s">${est || "확인 불가"}</div></div></div>
     <div class="item"><div class="s">게임 중 화면 아래 메뉴 막대에서 <b>상태 저장/불러오기</b>, <b>세이브 파일 내보내기</b>, <b>설정(화면·속도)</b>을 쓸 수 있어요. 게임패드는 연결 후 버튼을 한 번 누르면 인식돼요.</div></div>
     <div class="row" style="margin-top:12px"><button class="pri" id="bClose" style="flex:1">닫기</button></div>`);
   $("#bClose").onclick = closeSheet;
+  $("#bAuto").onclick = () => { const on = !autoOn(); try { localStorage.setItem("ps1auto", on ? "1" : "0"); } catch (e) {}
+    $("#bAuto").textContent = on ? "켜짐" : "꺼짐"; $("#bAuto").className = on ? "pri" : ""; };
+  $("#bAuto").className = autoOn() ? "pri" : "";
   $("#bBios").onclick = () => { const p = $("#pickBios"); p.value = ""; p.click(); };
   if ($("#bBiosDel")) $("#bBiosDel").onclick = async () => { await idbDel("meta", "bios"); toast("BIOS를 지웠어요"); closeSheet(); };
 };
 $("#pickBios").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   if (f.size !== 524288) { toast("BIOS 파일은 512KB여야 해요 (예: scph1001.bin)", 4000); return; }
-  await idbPut("meta", { name: f.name, blob: f }, "bios"); toast("BIOS 등록 완료"); closeSheet();
+  await idbPut("meta", { name: f.name, data: await f.arrayBuffer() }, "bios"); toast("BIOS 등록 완료"); closeSheet();
 };
 
 // ───────── 게임 시작 ─────────
 const BIOS_NAMES = ["scph101.bin", "scph7001.bin", "scph5501.bin", "scph1001.bin", "scph5500.bin", "scph5502.bin", "scph3500.bin", "scph1000.bin"];
+// 앱을 열면 마지막에 하던 게임을 바로 시작 (설정에서 끌 수 있음)
+let unloading = false; addEventListener("beforeunload", () => { unloading = true; }); addEventListener("pagehide", () => { unloading = true; });
+const autoOn = () => { try { return localStorage.getItem("ps1auto") !== "0"; } catch (e) { return true; } };
 async function launch(g, discIdx) {
   const disc = g.discs[discIdx];
+  try { localStorage.setItem("ps1last", JSON.stringify({ id: g.id, disc: discIdx })); } catch (e) {}
   const total = disc.files.reduce((a, f) => a + f.size, 0); let done = 0;
   const bufs = [];
   try {
     for (const f of disc.files) {
       busy(true, `게임 읽는 중… ${fmt(done)} / ${fmt(total)}`, done / total);
-      const b = await idbGet("blobs", `${g.id}/${f.name}`);
-      if (!b) throw new Error("게임 파일이 사라졌어요. 다시 등록해 주세요");
-      bufs.push([f.name, new Uint8Array(await b.arrayBuffer())]); done += f.size;
+      const lost = "게임 파일을 읽지 못했어요. '파일 교체'로 한 번만 다시 등록해 주세요";
+      if (f.chunks) {
+        const u8 = new Uint8Array(f.size); let off = 0;
+        for (let i = 0; i < f.chunks; i++) {
+          const ab = await idbGet("blobs", `${g.id}/${f.name}#${i}`);
+          if (!ab) throw new Error(lost);
+          u8.set(new Uint8Array(ab), off); off += ab.byteLength;
+          busy(true, `게임 읽는 중… ${fmt(done + off)} / ${fmt(total)}`, (done + off) / total);
+        }
+        if (off !== f.size) throw new Error(lost);
+        bufs.push([f.name, u8]);
+      } else { // 예전 방식으로 저장된 파일
+        const b = await idbGet("blobs", `${g.id}/${f.name}`);
+        if (!b) throw new Error(lost);
+        try { bufs.push([f.name, new Uint8Array(await b.arrayBuffer())]); } catch (e) { throw new Error(lost); }
+      }
+      done += f.size;
     }
   } catch (err) { busy(false); toast(err.message || String(err), 5000); return; }
   let bios = null;
-  try { const m = await idbGet("meta", "bios"); if (m) bios = [BIOS_NAMES.includes(m.name.toLowerCase()) ? m.name.toLowerCase() : "scph5501.bin", new Uint8Array(await m.blob.arrayBuffer())]; } catch (e) {}
+  try { const m = await idbGet("meta", "bios"); if (m) bios = [BIOS_NAMES.includes(m.name.toLowerCase()) ? m.name.toLowerCase() : "scph5501.bin", new Uint8Array(m.data || await m.blob.arrayBuffer())]; } catch (e) {}
   busy(true, "에뮬레이터 준비 중…", 1);
   document.body.classList.add("playing");
   // 디스크 목록 파일: 같은 게임은 디스크가 달라도 이름이 같아서 메모리카드를 함께 씀
@@ -338,7 +373,8 @@ async function launch(g, discIdx) {
       if (bios) FS.writeFile("/" + bios[0], bios[1]);
       bufs.length = 0;
     });
-    em.on("exit", () => setTimeout(() => location.reload(), 300));
+    // 메뉴에서 '나가기'를 눌렀을 때만 목록으로 (앱을 닫을 때도 exit가 불리므로 구분)
+    em.on("exit", () => { if (unloading) return; try { sessionStorage.setItem("ps1noauto", "1"); } catch (e) {} setTimeout(() => location.reload(), 300); });
     setTimeout(() => busy(false), 1500);
   }, 10);
   const s = document.createElement("script"); s.src = "data/loader.js"; document.body.appendChild(s);
@@ -389,7 +425,13 @@ addEventListener("gamepadconnected", () => toast("게임패드 연결됨"));
 addEventListener("gamepaddisconnected", () => toast("게임패드 연결 끊김"));
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-loadGames();
+loadGames().then(() => {
+  let noauto = false; try { noauto = sessionStorage.getItem("ps1noauto") === "1"; } catch (e) {}
+  if (!autoOn() || noauto) return;
+  let last = null; try { last = JSON.parse(localStorage.getItem("ps1last") || "null"); } catch (e) {}
+  const g = last && games.find(x => x.id === last.id);
+  if (g && g.discs[last.disc]) launch(g, last.disc);
+});
 </script>
 </body>
 </html>
