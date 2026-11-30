@@ -20,6 +20,8 @@
   #lib { max-width:560px; margin:0 auto; padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 24px); }
   header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
   h1 { font-size:22px; margin:0; letter-spacing:-.3px; }
+  h1 { display:flex; align-items:center; gap:10px; }
+  h1 .logo { width:38px; height:38px; border-radius:9px; }
   h1 small { color:var(--sub); font-weight:500; font-size:13px; margin-left:6px; }
   button { font:inherit; color:inherit; border:0; border-radius:10px; padding:9px 14px; background:#232938; cursor:pointer; }
   button:active { opacity:.7; }
@@ -46,15 +48,27 @@
   #busy { position:fixed; inset:0; background:#000c; display:none; align-items:center; justify-content:center; flex-direction:column; gap:10px; z-index:40; }
   #busy .bar { width:220px; height:6px; background:#333; border-radius:3px; overflow:hidden; }
   #busy .bar i { display:block; height:100%; width:0; background:var(--acc); }
-  #gamewrap { position:fixed; inset:0; background:#000; display:none; }
-  #game { width:100%; height:100%; }
+  #gamewrap { position:fixed; inset:0; background:#000; display:none;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  #game { width:100%; height:100%; position:relative; }
+  /* 회전 보기: 폰을 돌리지 않아도 가로 화면으로 (화면 왼쪽 = 폰 위쪽) */
+  #gamewrap.rot { inset:auto; top:0; left:0; transform-origin:0 0;
+    padding: env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) max(env(safe-area-inset-top), 20px); }
+  #gamewrap.rot.rotgap { padding-left:6px; padding-right:6px; }
+  #rotBtn { position:absolute; top:calc(6px + env(safe-area-inset-top)); left:calc(6px + env(safe-area-inset-left)); z-index:30;
+    width:36px; height:36px; border-radius:10px; padding:0; display:grid; place-items:center;
+    background:rgba(30,34,46,.45); color:#fff; opacity:.75; }
+  #gamewrap.rot #rotBtn { top:calc(6px + env(safe-area-inset-right)); left:calc(6px + max(env(safe-area-inset-top), 20px)); }
+  #gamewrap.rot.rotgap #rotBtn { left:12px; }
+  #rotBtn svg { width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  #rotBtn.on { background:rgba(91,140,255,.7); opacity:.9; }
   body.playing #lib { display:none; } body.playing #gamewrap { display:block; }
 </style>
 </head>
 <body>
 <div id="lib">
   <header>
-    <h1>플레이스테이션<small>PS1</small></h1>
+    <h1><img src="icon-180.png" alt="" class="logo">플레이스테이션<small>PS1</small></h1>
     <button class="ghost" id="btnSet">설정</button>
   </header>
   <div id="cards"></div>
@@ -69,7 +83,9 @@
     한 번 등록하면 이 기기에 저장돼서 다음부터 바로 시작할 수 있어요.
   </div>
 </div>
-<div id="gamewrap"><div id="game"></div></div>
+<div id="gamewrap"><div id="game"></div>
+  <button id="rotBtn" title="가로/세로 전환" aria-label="가로/세로 전환"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="13" height="13" rx="2"/><path d="M8 3.5h6.5a6 6 0 0 1 6 6V12"/><path d="M18 9.5l2.5 2.5 2.5-2.5"/></svg></button>
+</div>
 <div id="sheetBg"></div>
 <div id="sheet"></div>
 <div id="busy"><div id="busyTxt">불러오는 중…</div><div class="bar"><i id="busyBar"></i></div></div>
@@ -327,6 +343,46 @@ async function launch(g, discIdx) {
   }, 10);
   const s = document.createElement("script"); s.src = "data/loader.js"; document.body.appendChild(s);
 }
+
+// ───────── 가로/세로 전환 (영웅전설4와 같은 방식) ─────────
+// 폰이 세로로 잠겨 있어도 게임 화면만 90° 돌려 가로로 보여줌. 폰을 실제로 가로로 들면 그대로 둠
+let rotOn = false;
+try { rotOn = localStorage.getItem("ps1rot") === "1"; } catch (e) {}
+function placeRot() {
+  const g = $("#gamewrap");
+  const vw = window.visualViewport ? Math.round(visualViewport.width) : innerWidth;
+  const vh = window.visualViewport ? Math.round(visualViewport.height) : innerHeight;
+  const active = rotOn && vw < vh;
+  if (active) {
+    // 홈 화면 앱(iOS)은 아래쪽 일부를 못 그리는 경우가 있어 그만큼 반대쪽도 비워 가운데 맞춤
+    const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+    const longSide = Math.max(screen.width || 0, screen.height || 0);
+    let gap = standalone ? longSide - vh : 0;
+    if (!(gap > 8 && gap < 120)) gap = 0;
+    g.classList.add("rot"); g.classList.toggle("rotgap", gap > 0);
+    g.style.width = (vh - gap) + "px"; g.style.height = vw + "px";
+    g.style.transform = `translate(${vw}px, ${gap}px) rotate(90deg)`;
+  } else {
+    g.classList.remove("rot", "rotgap");
+    g.style.width = g.style.height = g.style.transform = "";
+  }
+  window.__ejsRot = active;
+  $("#rotBtn").classList.toggle("on", rotOn);
+}
+let rotRaf = 0;
+function schedRot() { cancelAnimationFrame(rotRaf); rotRaf = requestAnimationFrame(placeRot); }
+addEventListener("resize", schedRot);
+addEventListener("orientationchange", () => setTimeout(placeRot, 250));
+if (window.visualViewport) visualViewport.addEventListener("resize", schedRot);
+$("#rotBtn").onclick = () => {
+  rotOn = !rotOn; try { localStorage.setItem("ps1rot", rotOn ? "1" : "0"); } catch (e) {}
+  placeRot();
+  // 에뮬레이터에 크기가 바뀌었다고 알려 화면·버튼 배치를 다시 계산
+  setTimeout(() => window.dispatchEvent(new Event("resize")), 30);
+  if (innerWidth > innerHeight) toast(rotOn ? "폰을 세로로 들면 가로 화면으로 돌아가요" : "회전 보기 꺼짐", 1600);
+  else toast(rotOn ? "가로 화면으로 돌렸어요" : "원래 방향으로 돌아왔어요", 1200);
+};
+placeRot();
 
 // ───────── 게임패드 연결 알림 ─────────
 addEventListener("gamepadconnected", () => toast("게임패드 연결됨"));

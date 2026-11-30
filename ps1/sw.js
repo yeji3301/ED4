@@ -1,5 +1,5 @@
 // 실행 프로그램 파일을 기기에 캐시 (게임 파일은 기기 저장소에 따로 있음)
-const CACHE = "ps1-v1";
+const CACHE = "ps1-v2";
 const CORE = ["data/loader.js", "data/emulator.min.js", "data/emulator.min.css", "data/version.json", "data/localization/ko-KO.json",
   "data/cores/pcsx_rearmed-wasm.data", "data/cores/reports/pcsx_rearmed.json", "data/compression/extractzip.js", "data/compression/extract7z.js"];
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png", ...CORE];
