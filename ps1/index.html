@@ -518,7 +518,7 @@ async function launch(g, discIdx) {
     { type: "button", text: "Start", id: "start", location: "center", left: 60, fontSize: 15, block: true, input_value: 3 },
     { type: "button", text: "Fast", id: "speed_fast", location: "center", left: 27, top: 50, fontSize: 15, block: true, input_value: 27 },
   ];
-  window.EJS_onGameStart = () => { busy(false); };
+  window.EJS_onGameStart = () => { busy(false); schedFit(); setTimeout(fitCanvas, 600); setTimeout(fitCanvas, 2000); };
   const hook = setInterval(() => {
     const em = window.EJS_emulator; if (!em) return;
     clearInterval(hook);
@@ -557,6 +557,7 @@ function placeRot() {
     g.style.width = g.style.height = g.style.transform = "";
   }
   window.__ejsRot = active;
+  schedFit();
   $("#rotBtn").classList.toggle("on", rotOn);
 }
 let rotRaf = 0;
@@ -572,6 +573,35 @@ $("#rotBtn").onclick = () => {
   if (innerWidth > innerHeight) toast(rotOn ? "폰을 세로로 들면 가로 화면으로 돌아가요" : "회전 보기 꺼짐", 1600);
   else toast(rotOn ? "가로 화면으로 돌렸어요" : "원래 방향으로 돌아왔어요", 1200);
 };
+// ───────── 가로 화면 꽉 채우기 ─────────
+// 화면이 4:3보다 넓으면(가로) 게임 화면을 양옆 끝까지 늘려 빈 곳 없이 보여줌. 세로 화면은 그대로 둠
+// 에뮬레이터에는 캔버스를 4:3 크기로 알려 검은 띠 없이 그리게 하고, 보이는 모양만 옆으로 늘림
+function fitCanvas() {
+  const gw = $("#gamewrap"), c = gw.querySelector("canvas.ejs_canvas");
+  if (!c || !c.parentElement) return;
+  const box = c.parentElement;
+  const opened = []; for (let el = box; el && el !== gw; el = el.parentElement) opened.push(el);
+  const reset = () => {
+    for (const k of ["position", "left", "top", "width", "height", "transform", "transformOrigin"]) c.style[k] = "";
+    box.style.position = ""; for (const el of opened) el.style.overflow = "";
+  };
+  reset();
+  const W = box.clientWidth, H = box.clientHeight;
+  let ar = 4 / 3;
+  try { const a = window.EJS_emulator.gameManager.getVideoDimensions("aspect"); if (a > 1 && a < 2) ar = a; } catch (e) {}
+  if (!(W && H && W / H > ar + 0.01)) return;
+  const w = Math.round(H * ar), full = gw.clientWidth;
+  box.style.position = "relative";
+  let x = 0; for (let el = box; el && el !== gw; el = el.offsetParent) x += el.offsetLeft;
+  const x0 = x + (W - w) / 2;
+  for (const el of opened) el.style.overflow = "visible";
+  Object.assign(c.style, { position: "absolute", left: (W - w) / 2 + "px", top: "0", width: w + "px", height: H + "px",
+    transformOrigin: "0 0", transform: `translateX(${-x0}px) scaleX(${full / w})` });
+}
+let fitRaf = 0;
+function schedFit() { cancelAnimationFrame(fitRaf); fitRaf = requestAnimationFrame(fitCanvas); }
+if (window.ResizeObserver) new ResizeObserver(schedFit).observe($("#game"));
+
 placeRot();
 
 // ───────── 게임패드 연결 알림 ─────────
