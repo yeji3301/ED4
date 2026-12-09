@@ -51,6 +51,11 @@
   #gamewrap { position:fixed; inset:0; background:#000; display:none;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   #game { width:100%; height:100%; position:relative; }
+  /* 화면 선명도: 게임 화면을 기기 실제 화소 수만큼 크게 그린 뒤 같은 비율로 줄여 보여줌
+     (그냥 두면 화면 화소의 1/3 크기로 그려진 뒤 늘어나서 흐릿하고 픽셀 굵기가 들쭉날쭉해짐) */
+  #game .ejs_canvas_parent { overflow:hidden; }
+  #game .ejs_canvas { width:calc(100% * var(--dpr, 1)); height:calc(100% * var(--dpr, 1));
+    transform:scale(calc(1 / var(--dpr, 1))); transform-origin:0 0; }
   /* 회전 보기: 폰을 돌리지 않아도 가로 화면으로 (화면 왼쪽 = 폰 위쪽) */
   #gamewrap.rot { inset:auto; top:0; left:0; transform-origin:0 0;
     padding: env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) max(env(safe-area-inset-top), 20px); }
@@ -60,6 +65,13 @@
     background:rgba(30,34,46,.45); color:#fff; opacity:.75; }
   #gamewrap.rot #rotBtn { top:calc(6px + env(safe-area-inset-right)); left:calc(6px + max(env(safe-area-inset-top), 20px)); }
   #gamewrap.rot.rotgap #rotBtn { left:12px; }
+  #fillBtn { position:absolute; top:calc(6px + env(safe-area-inset-top)); left:calc(48px + env(safe-area-inset-left)); z-index:30;
+    width:36px; height:36px; border-radius:10px; padding:0; display:grid; place-items:center;
+    background:rgba(30,34,46,.45); color:#fff; opacity:.75; }
+  #gamewrap.rot #fillBtn { top:calc(6px + env(safe-area-inset-right)); left:calc(48px + max(env(safe-area-inset-top), 20px)); }
+  #gamewrap.rot.rotgap #fillBtn { left:54px; }
+  #fillBtn.on { background:rgba(91,140,255,.7); opacity:.9; }
+  #fillBtn svg { width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
   #rotBtn svg { width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
   #rotBtn.on { background:rgba(91,140,255,.7); opacity:.9; }
   body.playing #lib { display:none; } body.playing #gamewrap { display:block; }
@@ -86,6 +98,7 @@
   </div>
 </div>
 <div id="gamewrap"><div id="game"></div>
+  <button id="fillBtn" title="화면 비율" aria-label="화면 비율"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   <button id="rotBtn" title="가로/세로 전환" aria-label="가로/세로 전환"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="13" height="13" rx="2"/><path d="M8 3.5h6.5a6 6 0 0 1 6 6V12"/><path d="M18 9.5l2.5 2.5 2.5-2.5"/></svg></button>
 </div>
 <div id="sheetBg"></div>
@@ -457,6 +470,7 @@ $("#pickBios").onchange = async e => {
 
 // ───────── 게임 시작 ─────────
 const BIOS_NAMES = ["scph101.bin", "scph7001.bin", "scph5501.bin", "scph1001.bin", "scph5500.bin", "scph5502.bin", "scph3500.bin", "scph1000.bin"];
+const SHARP_GLSL = "// 선명한 확대 (정수배까지는 픽셀 그대로, 남는 부분만 경계에서 살짝 섞음)\n// 화면 크기가 원본의 정수배가 아닐 때 픽셀 굵기가 들쭉날쭉해 보이는 문제를 줄임\n#if defined(VERTEX)\n\n#if __VERSION__ >= 130\n#define COMPAT_VARYING out\n#define COMPAT_ATTRIBUTE in\n#else\n#define COMPAT_VARYING varying\n#define COMPAT_ATTRIBUTE attribute\n#endif\n\n#ifdef GL_ES\n#define COMPAT_PRECISION mediump\n#else\n#define COMPAT_PRECISION\n#endif\n\nCOMPAT_ATTRIBUTE vec4 VertexCoord;\nCOMPAT_ATTRIBUTE vec4 TexCoord;\nCOMPAT_VARYING vec4 TEX0;\nuniform mat4 MVPMatrix;\n\nvoid main()\n{\n   gl_Position = MVPMatrix * VertexCoord;\n   TEX0.xy = TexCoord.xy;\n}\n\n#elif defined(FRAGMENT)\n\n#ifdef GL_ES\n#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n#define COMPAT_PRECISION mediump\n#else\n#define COMPAT_PRECISION\n#endif\n\n#if __VERSION__ >= 130\n#define COMPAT_VARYING in\n#define COMPAT_TEXTURE texture\nout COMPAT_PRECISION vec4 FragColor;\n#else\n#define COMPAT_VARYING varying\n#define FragColor gl_FragColor\n#define COMPAT_TEXTURE texture2D\n#endif\n\nuniform COMPAT_PRECISION vec2 OutputSize;\nuniform COMPAT_PRECISION vec2 TextureSize;\nuniform COMPAT_PRECISION vec2 InputSize;\nuniform sampler2D Texture;\nCOMPAT_VARYING vec4 TEX0;\n\nvoid main()\n{\n   vec2 pos = TEX0.xy * TextureSize;               // 원본 픽셀 좌표\n   vec2 k = max(floor(OutputSize / InputSize), vec2(1.0)); // 정수 배율\n   vec2 cell = floor(pos);\n   vec2 d = fract(pos) - 0.5;                       // 픽셀 가운데로부터 거리\n   vec2 edge = 0.5 - 0.5 / k;                       // 이 안쪽은 픽셀 색 그대로\n   vec2 t = (d - clamp(d, -edge, edge)) * k + 0.5;  // 경계 근처만 이웃과 섞음\n   FragColor = vec4(COMPAT_TEXTURE(Texture, (cell + t) / TextureSize).rgb, 1.0);\n}\n#endif\n";
 // 앱을 열면 마지막에 하던 게임을 바로 시작 (설정에서 끌 수 있음)
 let unloading = false; addEventListener("beforeunload", () => { unloading = true; }); addEventListener("pagehide", () => { unloading = true; });
 const autoOn = () => { try { return localStorage.getItem("ps1auto") !== "0"; } catch (e) { return true; } };
@@ -502,6 +516,10 @@ async function launch(g, discIdx) {
   window.EJS_color = "#5b8cff";
   window.EJS_backgroundColor = "#000";
   window.EJS_threads = false;
+  // 화면 확대 필터: 기본은 '선명하게' (정수배가 아닌 확대에서 픽셀 굵기가 들쭉날쭉한 것 방지)
+  window.EJS_shaders = { "선명하게 (추천)": { shader: { type: "text", value: "shaders = 1\nshader0 = sharp.glsl\nfilter_linear0 = true\nscale_type_0 = viewport\n" },
+    resources: [{ name: "sharp.glsl", type: "text", value: SHARP_GLSL }] } };
+  window.EJS_defaultOptions = Object.assign({}, window.EJS_defaultOptions, { shader: "선명하게 (추천)" });
   window.EJS_Buttons = { netplay: false, cacheManager: false };
   // 플스 패드 배치 (✕=결정 ○=취소 등 게임마다 다름)
   window.EJS_VirtualGamepadSettings = [
@@ -536,6 +554,8 @@ async function launch(g, discIdx) {
   }, 10);
   const s = document.createElement("script"); s.src = "data/loader.js"; document.body.appendChild(s);
 }
+
+document.documentElement.style.setProperty("--dpr", String(Math.min(3, Math.max(1, Math.round((window.devicePixelRatio || 1) * 100) / 100))));
 
 // ───────── 가로/세로 전환 (영웅전설4와 같은 방식) ─────────
 // 폰이 세로로 잠겨 있어도 게임 화면만 90° 돌려 가로로 보여줌. 폰을 실제로 가로로 들면 그대로 둠
@@ -576,9 +596,10 @@ $("#rotBtn").onclick = () => {
   if (innerWidth > innerHeight) toast(rotOn ? "폰을 세로로 들면 가로 화면으로 돌아가요" : "회전 보기 꺼짐", 1600);
   else toast(rotOn ? "가로 화면으로 돌렸어요" : "원래 방향으로 돌아왔어요", 1200);
 };
-// ───────── 가로 화면 꽉 채우기 ─────────
-// 화면이 4:3보다 넓으면(가로) 게임 화면을 양옆 끝까지 늘려 빈 곳 없이 보여줌. 세로 화면은 그대로 둠
+// ───────── 가로 화면 꽉 채우기 (선택) ─────────
+// 기본은 원래 비율(4:3)을 지킴. 왼쪽 위 ⤢ 버튼으로 켜면 가로 화면에서 양옆 끝까지 늘려 보여줌
 // 에뮬레이터에는 캔버스를 4:3 크기로 알려 검은 띠 없이 그리게 하고, 보이는 모양만 옆으로 늘림
+const fillOn = () => { try { return localStorage.getItem("ps1fill") === "1"; } catch (e) { return false; } };
 function fitCanvas() {
   const gw = $("#gamewrap"), c = gw.querySelector("canvas.ejs_canvas");
   if (!c || !c.parentElement) return;
@@ -589,6 +610,8 @@ function fitCanvas() {
     box.style.position = ""; for (const el of opened) el.style.overflow = "";
   };
   reset();
+  $("#fillBtn").classList.toggle("on", fillOn());
+  if (!fillOn()) return;
   const W = box.clientWidth, H = box.clientHeight;
   let ar = 4 / 3;
   try { const a = window.EJS_emulator.gameManager.getVideoDimensions("aspect"); if (a > 1 && a < 2) ar = a; } catch (e) {}
@@ -598,9 +621,16 @@ function fitCanvas() {
   let x = 0; for (let el = box; el && el !== gw; el = el.offsetParent) x += el.offsetLeft;
   const x0 = x + (W - w) / 2;
   for (const el of opened) el.style.overflow = "visible";
-  Object.assign(c.style, { position: "absolute", left: (W - w) / 2 + "px", top: "0", width: w + "px", height: H + "px",
-    transformOrigin: "0 0", transform: `translateX(${-x0}px) scaleX(${full / w})` });
+  // 기기 화소만큼 크게 그린 뒤 줄여서 보여줌 (선명도 유지)
+  const d = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--dpr")) || 1;
+  Object.assign(c.style, { position: "absolute", left: (W - w) / 2 + "px", top: "0", width: w * d + "px", height: H * d + "px",
+    transformOrigin: "0 0", transform: `translateX(${-x0}px) scale(${full / (w * d)}, ${1 / d})` });
 }
+$("#fillBtn").onclick = () => {
+  const on = !fillOn(); try { localStorage.setItem("ps1fill", on ? "1" : "0"); } catch (e) {}
+  fitCanvas();
+  toast(on ? "화면 꽉 채우기 (옆으로 늘어나요)" : "원래 비율(4:3)로 보기", 1500);
+};
 let fitRaf = 0;
 function schedFit() { cancelAnimationFrame(fitRaf); fitRaf = requestAnimationFrame(fitCanvas); }
 if (window.ResizeObserver) new ResizeObserver(schedFit).observe($("#game"));
