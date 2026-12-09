@@ -1053,8 +1053,9 @@
   });
 
   // ── 게임패드 (블루투스·MFi 컨트롤러) ──
-  // 버튼 이름 기준: A=Enter, B=Esc, X=Space, Y=Shift, L1=Tab, R1=F1, 방향키·왼쪽 스틱=방향키
-  const GP_BTN = { 0: 256, 1: 257, 2: 340, 3: 32, 4: 258, 5: 290, 8: 258, 9: 256, 12: 265, 13: 264, 14: 263, 15: 262 };
+  // iPhone 설정에서 ○/×를 맞바꿔 둔 상태 기준: 실제 ○=Enter, ×=Esc, □=Shift, △=Space
+  // (브라우저 버튼 번호: 0=Enter, 1=Esc, 2=Shift, 3=Space), L1=Tab, R1=F1, 방향키·왼쪽 스틱=방향키
+  const GP_BTN = { 0: 257, 1: 256, 2: 340, 3: 32, 4: 258, 5: 290, 8: 258, 9: 256, 12: 265, 13: 264, 14: 263, 15: 262 };
   const gpDown = new Set(); let gpLoop = 0, gpToastDone = false;
   function gpPoll() {
     gpLoop = 0;
