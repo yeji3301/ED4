@@ -518,7 +518,10 @@ async function launch(g, discIdx) {
     { type: "button", text: "Start", id: "start", location: "center", left: 60, fontSize: 15, block: true, input_value: 3 },
     { type: "button", text: "Fast", id: "speed_fast", location: "center", left: 27, top: 50, fontSize: 15, block: true, input_value: 27 },
   ];
-  window.EJS_onGameStart = () => { busy(false); schedFit(); setTimeout(fitCanvas, 600); setTimeout(fitCanvas, 2000); };
+  window.EJS_onGameStart = () => {
+    busy(false); schedFit(); setTimeout(fitCanvas, 600); setTimeout(fitCanvas, 2000);
+    hideFps(); setTimeout(hideFps, 800); startStickDpad();
+  };
   const hook = setInterval(() => {
     const em = window.EJS_emulator; if (!em) return;
     clearInterval(hook);
@@ -603,6 +606,38 @@ function schedFit() { cancelAnimationFrame(fitRaf); fitRaf = requestAnimationFra
 if (window.ResizeObserver) new ResizeObserver(schedFit).observe($("#game"));
 
 placeRot();
+
+// ───────── 오른쪽 위 FPS(프레임) 표시 끄기 ─────────
+function hideFps() {
+  const em = window.EJS_emulator; if (!em || !em.gameManager) return;
+  try { em.changeSettingOption("fps", "hide"); em.menuOptionChanged("fps", "hide"); } catch (e) {}
+}
+
+// ───────── 게임패드 왼쪽 스틱 = 십자키 ─────────
+// 십자키는 그대로 쓰고, 왼쪽 스틱을 기울여도 위·아래·왼쪽·오른쪽 입력이 들어가게 함
+let stickLoop = 0;
+const stickHeld = { 4: false, 5: false, 6: false, 7: false }; // 4=위 5=아래 6=왼쪽 7=오른쪽
+function stickPoll() {
+  stickLoop = 0;
+  const em = window.EJS_emulator, gm = em && em.gameManager;
+  let ax = 0, ay = 0, any = false;
+  for (const gp of (navigator.getGamepads ? navigator.getGamepads() : [])) {
+    if (!gp || !gp.connected) continue;
+    any = true;
+    const x = gp.axes[0] || 0, y = gp.axes[1] || 0;
+    if (Math.abs(x) > Math.abs(ax)) ax = x; if (Math.abs(y) > Math.abs(ay)) ay = y;
+  }
+  const want = { 4: ay < -0.5, 5: ay > 0.5, 6: ax < -0.5, 7: ax > 0.5 };
+  if (gm && !(em.paused)) {
+    for (const k in want) if (want[k] !== stickHeld[k]) {
+      try { gm.simulateInput(0, +k, want[k] ? 1 : 0); stickHeld[k] = want[k]; } catch (e) {}
+    }
+  }
+  if (any) stickLoop = requestAnimationFrame(stickPoll);
+  else for (const k in stickHeld) if (stickHeld[k]) { try { gm && gm.simulateInput(0, +k, 0); } catch (e) {} stickHeld[k] = false; }
+}
+function startStickDpad() { if (!stickLoop) stickLoop = requestAnimationFrame(stickPoll); }
+addEventListener("gamepadconnected", startStickDpad);
 
 // ───────── 게임패드 연결 알림 ─────────
 addEventListener("gamepadconnected", () => toast("게임패드 연결됨"));
