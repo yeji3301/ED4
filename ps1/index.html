@@ -48,33 +48,101 @@
   #busy { position:fixed; inset:0; background:#000c; display:none; align-items:center; justify-content:center; flex-direction:column; gap:10px; z-index:40; }
   #busy .bar { width:220px; height:6px; background:#333; border-radius:3px; overflow:hidden; }
   #busy .bar i { display:block; height:100%; width:0; background:var(--acc); }
-  #gamewrap { position:fixed; inset:0; background:#000; display:none;
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-  #game { width:100%; height:100%; position:relative; }
-  /* 화면 선명도: 게임 화면을 기기 실제 화소 수만큼 크게 그린 뒤 같은 비율로 줄여 보여줌
-     (그냥 두면 화면 화소의 1/3 크기로 그려진 뒤 늘어나서 흐릿하고 픽셀 굵기가 들쭉날쭉해짐) */
-  #game .ejs_canvas_parent { overflow:hidden; }
-  #game .ejs_canvas { width:calc(100% * var(--dpr, 1)); height:calc(100% * var(--dpr, 1));
+  /* ───────── 게임 화면 (영웅전설4와 같은 구성) ───────── */
+  #gs { --pad: rgba(255,255,255,.13); --pad-line: rgba(255,255,255,.28); --pad-down: rgba(255,255,255,.38);
+    --ink:#e9e9ea; --accent:#0a84ff;
+    --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
+    --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
+    position:fixed; inset:0; display:none; flex-direction:column; background:#000; color:var(--ink);
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; overflow:hidden; touch-action:none; }
+  body.playing #lib { display:none; } body.playing #gs { display:flex; }
+  #gs button { padding:0; border-radius:0; background:none; }
+  #toolbar { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between;
+    padding:calc(4px + var(--sat)) calc(8px + var(--sar)) 4px calc(8px + var(--sal)); background:#111214; border-bottom:1px solid #1d1e21; z-index:20; }
+  #toolbar .grp { display:flex; gap:2px; }
+  #gs .tb { width:42px; height:38px; border:0; background:transparent; border-radius:9px; display:grid; place-items:center; color:var(--ink); }
+  #gs .tb svg { width:22px; height:22px; stroke:currentColor; fill:none; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+  #gs .tb.on { color:var(--accent); background:rgba(10,132,255,.12); }
+  #gs .tb:active { background:#26272b; }
+  #stage { position:relative; flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
+  #screenWrap { position:relative; flex:0 0 auto; display:flex; justify-content:center; align-items:center; background:#000; overflow:hidden; }
+  #ejsBox { position:relative; flex:0 0 auto; transform-origin:50% 50%; }
+  #ejs { position:absolute; inset:0; }
+  /* 에뮬레이터 자체 버튼·메뉴는 숨기고 아래의 패드를 씀 */
+  #ejs .ejs_virtualGamepad_parent, #ejs .ejs_virtualGamepad_open, #ejs .ejs_menu_bar { display:none !important; }
+  /* 화면 선명도: 게임 화면을 기기 실제 화소 수만큼 크게 그린 뒤 같은 비율로 줄여 보여줌 */
+  #ejs .ejs_canvas_parent { overflow:hidden; }
+  #ejs .ejs_canvas { width:calc(100% * var(--dpr, 1)); height:calc(100% * var(--dpr, 1));
     transform:scale(calc(1 / var(--dpr, 1))); transform-origin:0 0; }
+  #controls { position:relative; flex:1 1 auto; min-height:0; touch-action:none; }
+  #pad { position:absolute; inset:0; touch-action:none; }
+  #pad[hidden] { display:none; }
+  #gs .dpad { position:absolute; width:168px; height:168px; border-radius:50%; background:var(--pad); border:1.5px solid var(--pad-line); touch-action:none; }
+  #gs .dpad .arm { position:absolute; background:rgba(255,255,255,.07); }
+  #gs .dpad .arm.h { left:18px; right:18px; top:50%; height:52px; margin-top:-26px; border-radius:12px; }
+  #gs .dpad .arm.v { top:18px; bottom:18px; left:50%; width:52px; margin-left:-26px; border-radius:12px; }
+  #gs .dpad .tri { position:absolute; width:0; height:0; border:9px solid transparent; opacity:.55; }
+  #gs .dpad .tri.u { left:50%; top:22px; margin-left:-9px; border-bottom-color:#fff; border-top-width:0; }
+  #gs .dpad .tri.d { left:50%; bottom:22px; margin-left:-9px; border-top-color:#fff; border-bottom-width:0; }
+  #gs .dpad .tri.l { top:50%; left:22px; margin-top:-9px; border-right-color:#fff; border-left-width:0; }
+  #gs .dpad .tri.r { top:50%; right:22px; margin-top:-9px; border-left-color:#fff; border-right-width:0; }
+  #gs .dpad .tri.lit { opacity:1; filter:drop-shadow(0 0 6px #fff); }
+  #gs .abtns { position:absolute; width:170px; height:170px; }
+  #gs .abtn { position:absolute; width:66px; height:66px; border-radius:50%; border:1.5px solid var(--pad-line);
+    background:var(--pad); display:grid; place-items:center; touch-action:none; font-size:26px; line-height:1; color:rgba(255,255,255,.85); }
+  #gs .abtn.tri { right:52px; top:0; } #gs .abtn.cir { right:0; top:52px; }
+  #gs .abtn.crs { right:52px; top:104px; } #gs .abtn.sqr { right:104px; top:52px; }
+  #gs .abtn.down, #gs .pill.down { background:var(--pad-down); }
+  #gs .pills { position:absolute; display:flex; gap:10px; left:50%; transform:translateX(-50%); }
+  #gs .pill { min-width:60px; height:30px; padding:0 12px; border-radius:15px; border:1.5px solid var(--pad-line);
+    background:var(--pad); color:rgba(255,255,255,.8); font-size:12px; font-weight:600; display:grid; place-items:center; touch-action:none; white-space:nowrap; }
+  #gs .sh { position:absolute; display:flex; gap:8px; }
+  #gs .sh .pill { min-width:46px; padding:0 8px; }
+  #gs .qpills .pill { min-width:56px; border-color:rgba(120,170,255,.55); }
+  #gs .qpills .pill.on { background:rgba(10,132,255,.6); color:#fff; border-color:rgba(120,170,255,.95); }
+  #gs .qpills .pill.x { min-width:30px; padding:0; border-color:rgba(255,255,255,.2); color:rgba(255,255,255,.55); }
+  #qshow { position:absolute; left:50%; transform:translateX(-50%); width:44px; height:18px; border-radius:9px; display:none;
+    place-items:center; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.18); color:rgba(255,255,255,.55); font-size:11px; touch-action:none; }
+  #gs.qhid #qpills { display:none; } #gs.qhid #qshow { display:grid; }
+  #gs #toast { z-index:60; }
+  /* 가로: 화면을 최대로, 컨트롤은 반투명하게 위에 겹침 */
+  #gs.land #toolbar { position:absolute; top:0; right:0; left:auto; border:0; flex-direction:column; height:100%;
+    background:transparent; padding:calc(6px + var(--sat)) calc(6px + var(--sar)) calc(6px + var(--sab)) 0; justify-content:flex-start; pointer-events:none; }
+  #gs.land #toolbar .grp { flex-direction:column; pointer-events:auto; }
+  #gs.land #toolbar .grp + .grp { margin-top:auto; }
+  #gs.land .tb { height:36px; background:rgba(20,21,25,.32); margin-bottom:4px; opacity:.78; -webkit-backdrop-filter:blur(2px); backdrop-filter:blur(2px); }
+  #gs.land #stage { position:absolute; inset:0; }
+  #gs.land #screenWrap { position:absolute; inset:0; height:auto !important; }
+  #gs.land #controls { position:absolute; inset:0; pointer-events:none; }
+  #gs.land #pad { pointer-events:none; }
+  #gs.land #pad .dpad, #gs.land #pad .abtns, #gs.land #pad .pills, #gs.land #pad .sh, #gs.land #qshow { pointer-events:auto; opacity:.5; }
+  #gs.land #pad .qpills { opacity:.62; }
   /* 회전 보기: 폰을 돌리지 않아도 가로 화면으로 (화면 왼쪽 = 폰 위쪽) */
-  #gamewrap.rot { inset:auto; top:0; left:0; transform-origin:0 0;
-    padding: env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) max(env(safe-area-inset-top), 20px); }
-  #gamewrap.rot.rotgap { padding-left:6px; padding-right:6px; }
-  #rotBtn { position:absolute; top:calc(6px + env(safe-area-inset-top)); left:calc(6px + env(safe-area-inset-left)); z-index:30;
-    width:36px; height:36px; border-radius:10px; padding:0; display:grid; place-items:center;
-    background:rgba(30,34,46,.45); color:#fff; opacity:.75; }
-  #gamewrap.rot #rotBtn { top:calc(6px + env(safe-area-inset-right)); left:calc(6px + max(env(safe-area-inset-top), 20px)); }
-  #gamewrap.rot.rotgap #rotBtn { left:12px; }
-  #fillBtn { position:absolute; top:calc(6px + env(safe-area-inset-top)); left:calc(48px + env(safe-area-inset-left)); z-index:30;
-    width:36px; height:36px; border-radius:10px; padding:0; display:grid; place-items:center;
-    background:rgba(30,34,46,.45); color:#fff; opacity:.75; }
-  #gamewrap.rot #fillBtn { top:calc(6px + env(safe-area-inset-right)); left:calc(48px + max(env(safe-area-inset-top), 20px)); }
-  #gamewrap.rot.rotgap #fillBtn { left:54px; }
-  #fillBtn.on { background:rgba(91,140,255,.7); opacity:.9; }
-  #fillBtn svg { width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-  #rotBtn svg { width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-  #rotBtn.on { background:rgba(91,140,255,.7); opacity:.9; }
-  body.playing #lib { display:none; } body.playing #gamewrap { display:block; }
+  #gs.rot { inset:auto; top:0; left:0; transform-origin:0 0;
+    --sal: max(env(safe-area-inset-top, 0px), 20px); --sat: env(safe-area-inset-right, 0px);
+    --sar: env(safe-area-inset-bottom, 0px); --sab: env(safe-area-inset-left, 0px); }
+  #gs.rot.rotgap { --sal: 6px; --sar: 6px; }
+  /* 메뉴 숨기기: ≡ 버튼만 남김 */
+  #gs.imm #toolbar { display:none; }
+  #immExit { display:none; position:absolute; top:calc(8px + var(--sat)); right:calc(8px + var(--sar)); z-index:30;
+    width:38px !important; height:38px; border-radius:10px !important; border:0; background:rgba(20,21,25,.35) !important; color:#fff; opacity:.7; place-items:center; }
+  #immExit svg { width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  #gs.imm #immExit { display:grid; }
+  #gs.land #immExit { top:auto; bottom:calc(8px + var(--sab)); right:calc(8px + var(--sar)); }
+  /* 게임 중 설정 */
+  #gsheet { position:absolute; inset:0; background:rgba(0,0,0,.55); display:none; z-index:40; align-items:flex-end; justify-content:center; }
+  #gsheet.on { display:flex; }
+  #gsheet .gcard { width:100%; max-width:480px; max-height:100%; overflow:auto; background:#17181b; border-radius:16px 16px 0 0;
+    padding:16px 18px calc(18px + var(--sab)); display:flex; flex-direction:column; gap:13px; }
+  #gsheet h3 { margin:0; font-size:16px; }
+  #gsheet .grow { display:flex; justify-content:space-between; align-items:center; font-size:14px; gap:10px; }
+  #gsheet .grow > span { color:#c9cace; }
+  #gs .seg { display:inline-flex; background:#1a1b1f; border:1px solid #2c2d32; border-radius:9px; padding:2px; }
+  #gs .seg button { border:0; background:transparent; padding:6px 11px; border-radius:7px; font-size:13px; color:#8b8c90; }
+  #gs .seg button.on { background:#34363c; color:var(--ink); }
+  #gsheet .acts { display:flex; gap:8px; }
+  #gsheet .acts button { flex:1; padding:12px; border-radius:12px; font-size:14px; font-weight:600; background:#1f2024; border:1px solid #2c2d32; color:var(--ink); }
+  #gsheet .acts button.danger { background:#3a1d1f; color:#ff8a8a; border-color:#522628; }
 </style>
 </head>
 <body>
@@ -97,10 +165,63 @@
     등록한 게임 카드에서 '패치 적용'을 누르고 .xdelta 또는 .ppf 파일을 고르세요. 디스크가 여러 장이면 패치 파일을 한 번에 골라도 돼요. 게임 파일을 등록할 때 패치 파일을 함께 골라도 자동으로 적용돼요.
   </div>
 </div>
-<div id="gamewrap"><div id="game"></div>
-  <button id="fillBtn" title="화면 비율" aria-label="화면 비율"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-  <button id="rotBtn" title="가로/세로 전환" aria-label="가로/세로 전환"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="13" height="13" rx="2"/><path d="M8 3.5h6.5a6 6 0 0 1 6 6V12"/><path d="M18 9.5l2.5 2.5 2.5-2.5"/></svg></button>
-</div>
+<section id="gs">
+  <div id="toolbar">
+    <div class="grp">
+      <button class="tb" id="tbPad" title="패드 보이기/숨기기"><svg viewBox="0 0 24 24"><path d="M6.5 8h11a4 4 0 0 1 3.9 4.8l-.9 4.3a2.3 2.3 0 0 1-4 1l-1.8-2.1H9.3l-1.8 2.1a2.3 2.3 0 0 1-4-1l-.9-4.3A4 4 0 0 1 6.5 8z"/><path d="M7.5 11v3M6 12.5h3"/><circle cx="16" cy="11.5" r=".6"/><circle cx="17.8" cy="13.4" r=".6"/></svg></button>
+    </div>
+    <div class="grp">
+      <button class="tb" id="tbQSave" title="퀵저장"><svg viewBox="0 0 24 24"><path d="M5 3.5h11l3.5 3.5v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V5A1.5 1.5 0 0 1 5 3.5z"/><path d="M13 8l-3 5h4l-3 5"/></svg></button>
+      <button class="tb" id="tbQLoad" title="퀵로드"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/></svg></button>
+      <button class="tb" id="tbFast" title="빠르게"><svg viewBox="0 0 24 24"><path d="M3.5 6.5l8 5.5-8 5.5zM12.5 6.5l8 5.5-8 5.5z"/></svg></button>
+      <button class="tb" id="tbRot" title="가로/세로 전환"><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="10" rx="2"/><path d="M8 3.5h5a4 4 0 0 1 4 4"/><path d="M15 5.5l2 2 2-2"/></svg></button>
+      <button class="tb" id="tbFull" title="메뉴 숨기기"><svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.2A10.8 10.8 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-2.6 3.4M6.6 6.6C3.9 8.4 2.5 12 2.5 12s3.5 7 9.5 7c1.8 0 3.3-.5 4.6-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>
+      <button class="tb" id="tbPause" title="일시정지"><svg viewBox="0 0 24 24" id="icoPause"><path d="M9 6v12M15 6v12"/></svg></button>
+      <button class="tb" id="tbMenu" title="설정"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    </div>
+  </div>
+  <div id="stage">
+    <div id="screenWrap"><div id="ejsBox"><div id="ejs"></div></div></div>
+    <div id="controls">
+      <div id="pad">
+        <div class="sh" id="shL"><div class="pill" data-in="12">L2</div><div class="pill" data-in="10">L1</div></div>
+        <div class="sh" id="shR"><div class="pill" data-in="11">R1</div><div class="pill" data-in="13">R2</div></div>
+        <div class="dpad" id="dpad">
+          <div class="arm h"></div><div class="arm v"></div>
+          <div class="tri u"></div><div class="tri d"></div><div class="tri l"></div><div class="tri r"></div>
+        </div>
+        <div class="pills" id="pills"><div class="pill" data-in="2">Select</div><div class="pill" data-in="3">Start</div></div>
+        <div class="pills qpills" id="qpills">
+          <div class="pill" data-act="qsave">퀵저장</div>
+          <div class="pill" data-act="qload">퀵로드</div>
+          <div class="pill" data-act="fast" id="pFast">▶▶ 빠르게</div>
+          <div class="pill x" data-act="qhide" title="숨기기">✕</div>
+        </div>
+        <div id="qshow" title="퀵 버튼 보이기">▾</div>
+        <div class="abtns" id="abtns">
+          <div class="abtn tri" data-in="9">△</div>
+          <div class="abtn cir" data-in="8">○</div>
+          <div class="abtn crs" data-in="0">✕</div>
+          <div class="abtn sqr" data-in="1">□</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <button id="immExit" title="메뉴 보이기"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <div id="gsheet">
+    <div class="gcard">
+      <h3>설정</h3>
+      <div class="grow"><span>화면 맞춤</span><div class="seg" id="segFit"><button data-v="43">원래 비율</button><button data-v="fill">꽉 채우기</button></div></div>
+      <div class="grow"><span>화면 필터</span><div class="seg" id="segFilter"><button data-v="sharp">선명하게</button><button data-v="smooth">부드럽게</button><button data-v="dot">도트</button></div></div>
+      <div class="grow"><span>빨리감기</span><div class="seg" id="segFF"><button data-v="2">2배</button><button data-v="3">3배</button><button data-v="5">최대</button></div></div>
+      <div class="grow"><span>패드 크기</span><div class="seg" id="segPadSize"><button data-v="s">작게</button><button data-v="m">보통</button><button data-v="l">크게</button></div></div>
+      <div class="grow"><span>소리</span><div class="seg" id="segSound"><button data-v="on">켜기</button><button data-v="off">끄기</button></div></div>
+      <div class="acts"><button id="gbExport">메모리카드 내보내기</button><button id="gbImport">메모리카드 가져오기</button></div>
+      <div class="acts"><button id="gbClose">닫기</button><button class="danger" id="gbQuit">저장 후 목록으로</button></div>
+      <input type="file" id="srmFile" hidden>
+    </div>
+  </div>
+</section>
 <div id="sheetBg"></div>
 <div id="sheet"></div>
 <div id="busy"><div id="busyTxt">불러오는 중…</div><div class="bar"><i id="busyBar"></i></div></div>
@@ -505,8 +626,11 @@ async function launch(g, discIdx) {
   try { const m = await idbGet("meta", "bios"); if (m) bios = [BIOS_NAMES.includes(m.name.toLowerCase()) ? m.name.toLowerCase() : "scph5501.bin", new Uint8Array(m.data || await m.blob.arrayBuffer())]; } catch (e) {}
   busy(true, "에뮬레이터 준비 중…", 1);
   document.body.classList.add("playing");
+  $("#gs").appendChild($("#toast"));
+  relayout();
   // 디스크 목록 파일: 같은 게임은 디스크가 달라도 이름이 같아서 메모리카드를 함께 씀
-  window.EJS_player = "#game";
+  cur = { g, disc: discIdx };
+  window.EJS_player = "#ejs";
   window.EJS_core = "pcsx_rearmed";
   window.EJS_pathtodata = "data/";
   window.EJS_gameUrl = new File([disc.files[0].name + "\n"], g.slug + ".m3u");
@@ -517,28 +641,20 @@ async function launch(g, discIdx) {
   window.EJS_backgroundColor = "#000";
   window.EJS_threads = false;
   // 화면 확대 필터: 기본은 '선명하게' (정수배가 아닌 확대에서 픽셀 굵기가 들쭉날쭉한 것 방지)
-  window.EJS_shaders = { "선명하게 (추천)": { shader: { type: "text", value: "shaders = 1\nshader0 = sharp.glsl\nfilter_linear0 = true\nscale_type_0 = viewport\n" },
-    resources: [{ name: "sharp.glsl", type: "text", value: SHARP_GLSL }] } };
-  window.EJS_defaultOptions = Object.assign({}, window.EJS_defaultOptions, { shader: "선명하게 (추천)" });
+  window.EJS_shaders = {
+    "선명하게 (추천)": { shader: { type: "text", value: "shaders = 1\nshader0 = sharp.glsl\nfilter_linear0 = true\nscale_type_0 = viewport\n" },
+      resources: [{ name: "sharp.glsl", type: "text", value: SHARP_GLSL }] },
+    "부드럽게": { shader: { type: "text", value: "shaders = 1\nshader0 = smooth.glsl\nfilter_linear0 = true\nscale_type_0 = viewport\n" },
+      resources: [{ name: "smooth.glsl", type: "text", value: SMOOTH_GLSL }] },
+  };
+  // 화면 필터 · 메모리카드 30초마다 저장 · 에뮬레이터 자체 화면 패드는 끔(아래 패드를 씀)
+  window.EJS_defaultOptions = Object.assign({}, window.EJS_defaultOptions, {
+    shader: FILTERS[prefs.filter] || FILTERS.sharp, "save-save-interval": "30", "virtual-gamepad": "disabled" });
   window.EJS_Buttons = { netplay: false, cacheManager: false };
-  // 플스 패드 배치 (✕=결정 ○=취소 등 게임마다 다름)
-  window.EJS_VirtualGamepadSettings = [
-    { type: "button", text: "△", id: "tri", location: "right", left: 40, top: 0, bold: true, input_value: 9 },
-    { type: "button", text: "□", id: "sq", location: "right", left: 0, top: 40, bold: true, input_value: 1 },
-    { type: "button", text: "○", id: "ci", location: "right", left: 81, top: 40, bold: true, input_value: 8 },
-    { type: "button", text: "✕", id: "cr", location: "right", left: 40, top: 80, bold: true, input_value: 0 },
-    { type: "dpad", id: "dpad", location: "left", left: "50%", top: "50%", joystickInput: false, inputValues: [4, 5, 6, 7] },
-    { type: "button", text: "L1", id: "l1", location: "left", left: 3, top: -90, bold: true, block: true, input_value: 10 },
-    { type: "button", text: "L2", id: "l2", location: "left", left: 78, top: -90, bold: true, block: true, input_value: 12 },
-    { type: "button", text: "R2", id: "r2", location: "right", right: 78, top: -90, bold: true, block: true, input_value: 13 },
-    { type: "button", text: "R1", id: "r1", location: "right", right: 3, top: -90, bold: true, block: true, input_value: 11 },
-    { type: "button", text: "Select", id: "select", location: "center", left: -5, fontSize: 15, block: true, input_value: 2 },
-    { type: "button", text: "Start", id: "start", location: "center", left: 60, fontSize: 15, block: true, input_value: 3 },
-    { type: "button", text: "Fast", id: "speed_fast", location: "center", left: 27, top: 50, fontSize: 15, block: true, input_value: 27 },
-  ];
   window.EJS_onGameStart = () => {
-    busy(false); schedFit(); setTimeout(fitCanvas, 600); setTimeout(fitCanvas, 2000);
+    busy(false); relayout();
     hideFps(); setTimeout(hideFps, 800); startStickDpad();
+    applyGamePrefs();
   };
   const hook = setInterval(() => {
     const em = window.EJS_emulator; if (!em) return;
@@ -550,6 +666,9 @@ async function launch(g, discIdx) {
     });
     // 메뉴에서 '나가기'를 눌렀을 때만 목록으로 (앱을 닫을 때도 exit가 불리므로 구분)
     em.on("exit", () => { if (unloading) return; try { sessionStorage.setItem("ps1noauto", "1"); } catch (e) {} setTimeout(() => location.reload(), 300); });
+    // 앱이 뒤로 가거나 꺼질 때 메모리카드 저장
+    addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveSrm(); });
+    addEventListener("pagehide", saveSrm);
     setTimeout(() => busy(false), 1500);
   }, 10);
   const s = document.createElement("script"); s.src = "data/loader.js"; document.body.appendChild(s);
@@ -557,85 +676,276 @@ async function launch(g, discIdx) {
 
 document.documentElement.style.setProperty("--dpr", String(Math.min(3, Math.max(1, Math.round((window.devicePixelRatio || 1) * 100) / 100))));
 
-// ───────── 가로/세로 전환 (영웅전설4와 같은 방식) ─────────
-// 폰이 세로로 잠겨 있어도 게임 화면만 90° 돌려 가로로 보여줌. 폰을 실제로 가로로 들면 그대로 둠
-let rotOn = false;
-try { rotOn = localStorage.getItem("ps1rot") === "1"; } catch (e) {}
+// ───────── 게임 화면 (영웅전설4와 같은 구성) ─────────
+let cur = null; // 지금 하고 있는 게임 { g, disc }
+const PREF_KEY = "ps1-prefs";
+const prefs = (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY) || "{}") || {}; } catch (e) { return {}; } })();
+// 예전 설정 이어받기
+try {
+  if (prefs.rot === undefined) prefs.rot = localStorage.getItem("ps1rot") === "1";
+  if (prefs.fit === undefined) prefs.fit = localStorage.getItem("ps1fill") === "1" ? "fill" : "43";
+} catch (e) {}
+function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (e) {} }
+const FILTERS = { sharp: "선명하게 (추천)", smooth: "부드럽게", dot: "disabled" };
+const SMOOTH_GLSL = SHARP_GLSL.replace("vec2 k = max(floor(OutputSize / InputSize), vec2(1.0));", "vec2 k = vec2(1.0);");
+const emu = () => window.EJS_emulator;
+const gm = () => { const e = emu(); return e && e.started ? e.gameManager : null; };
+const gsEl = $("#gs");
+let rotOn = !!prefs.rot;
+
+function bindSeg(el, val, on) {
+  const set = v => el.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  set(val);
+  el.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; set(b.dataset.v); on(b.dataset.v); });
+}
+
+// ── 버튼 입력 (여러 손가락 동시에) ──
+function press(idx, on) { const m = gm(); if (m) try { m.simulateInput(0, idx, on ? 1 : 0); } catch (e) {} }
+function bindPress(el, idx) {
+  const ids = new Set();
+  el.addEventListener("pointerdown", e => {
+    e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) {}
+    if (!ids.size) { el.classList.add("down"); press(idx, true); }
+    ids.add(e.pointerId);
+  });
+  const up = e => { if (!ids.has(e.pointerId)) return; ids.delete(e.pointerId); if (!ids.size) { el.classList.remove("down"); press(idx, false); } };
+  el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("lostpointercapture", up);
+}
+document.querySelectorAll("#gs [data-in]").forEach(el => bindPress(el, +el.dataset.in));
+
+// ── 방향 패드 (8방향) ── 4=위 5=아래 6=왼쪽 7=오른쪽
+(() => {
+  const dp = $("#dpad");
+  const tri = { 4: dp.querySelector(".u"), 5: dp.querySelector(".d"), 6: dp.querySelector(".l"), 7: dp.querySelector(".r") };
+  let pid = null, held = new Set();
+  function set(next) {
+    for (const c of held) if (!next.has(c)) { press(c, false); tri[c].classList.remove("lit"); }
+    for (const c of next) if (!held.has(c)) { press(c, true); tri[c].classList.add("lit"); }
+    held = next;
+  }
+  function fromEvent(e) {
+    const r = dp.getBoundingClientRect();
+    let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    if (gsEl.classList.contains("rot")) { const t = dx; dx = dy; dy = -t; } // 돌린 화면 기준 방향
+    const s = new Set();
+    if (Math.hypot(dx, dy) < r.width * 0.12) return s;
+    const sector = Math.round(Math.atan2(dy, dx) * 180 / Math.PI / 45);
+    const map = { 0: [7], 1: [7, 5], 2: [5], 3: [5, 6], 4: [6], "-4": [6], "-3": [6, 4], "-2": [4], "-1": [4, 7] };
+    (map[sector] || []).forEach(c => s.add(c));
+    return s;
+  }
+  dp.addEventListener("pointerdown", e => { e.preventDefault(); if (pid !== null) return; pid = e.pointerId; try { dp.setPointerCapture(pid); } catch (_) {} set(fromEvent(e)); });
+  dp.addEventListener("pointermove", e => { if (e.pointerId === pid) set(fromEvent(e)); });
+  const end = e => { if (e.pointerId !== pid) return; pid = null; set(new Set()); };
+  dp.addEventListener("pointerup", end); dp.addEventListener("pointercancel", end); dp.addEventListener("lostpointercapture", end);
+})();
+
+// ── 퀵저장 / 퀵로드 (위치 고를 필요 없이 이 기기에 바로 저장) ──
+const qsKey = () => cur ? `qs:${cur.g.id}:${cur.disc}` : "";
+function ago(t) {
+  const m = Math.floor((Date.now() - t) / 60000);
+  if (m < 1) return "방금"; if (m < 60) return m + "분 전";
+  const h = Math.floor(m / 60); if (h < 24) return h + "시간 전";
+  return Math.floor(h / 24) + "일 전";
+}
+let qsBusy = false;
+async function quickSave() {
+  const m = gm(); if (!m || qsBusy) return;
+  qsBusy = true;
+  try {
+    const st = m.getState();
+    await idbPut("meta", { data: st.buffer.byteLength === st.length ? st.buffer : st.slice().buffer, at: Date.now() }, qsKey());
+    saveSrm();
+    toast("퀵저장 완료", 1200);
+  } catch (e) { toast("퀵저장에 실패했어요", 2000); }
+  qsBusy = false;
+}
+let loadArm = 0;
+async function quickLoad() {
+  const m = gm(); if (!m) return;
+  const rec = await idbGet("meta", qsKey()).catch(() => null);
+  if (!rec) { toast("퀵저장한 기록이 없어요", 1600); return; }
+  if (Date.now() - loadArm > 2500) { loadArm = Date.now(); toast(`한 번 더 누르면 퀵로드 (${ago(rec.at)} 저장)`, 2500); return; }
+  loadArm = 0;
+  try { m.loadState(new Uint8Array(rec.data)); toast("퀵로드 완료", 1200); } catch (e) { toast("퀵로드에 실패했어요", 2000); }
+}
+// 메모리카드(게임 안 세이브)를 기기에 저장
+function saveSrm() { const m = gm(); if (m) try { m.saveSaveFiles(); } catch (e) {} }
+
+// ── 빠르게 (켜고 끄기) ──
+let fastOn = false;
+function setFast(on) {
+  const m = gm(); if (!m) return;
+  fastOn = on;
+  try { m.setFastForwardRatio(+(prefs.ff || 3)); m.toggleFastForward(on ? 1 : 0); } catch (e) {}
+  $("#pFast").classList.toggle("on", on); $("#tbFast").classList.toggle("on", on);
+  toast(on ? `빠르게 (${prefs.ff === "5" ? "최대" : (prefs.ff || 3) + "배"})` : "보통 속도", 900);
+}
+
+// ── 퀵 버튼 줄 숨기기 ──
+function setQuickHidden(h) { prefs.qhid = h; savePrefs(); gsEl.classList.toggle("qhid", h); }
+document.querySelectorAll("#gs [data-act]").forEach(el => el.addEventListener("click", e => {
+  e.preventDefault();
+  const a = el.dataset.act;
+  if (a === "qsave") quickSave(); else if (a === "qload") quickLoad();
+  else if (a === "fast") setFast(!fastOn);
+  else if (a === "qhide") { setQuickHidden(true); toast("퀵 버튼을 숨겼어요 · ▾ 를 누르면 다시 보여요", 1800); }
+}));
+$("#qshow").addEventListener("click", () => setQuickHidden(false));
+
+// ── 도구 막대 ──
+function setPadShown(on) { prefs.padHidden = !on; savePrefs(); $("#pad").hidden = !on; $("#tbPad").classList.toggle("on", on); applyLayout(); }
+$("#tbPad").addEventListener("click", () => setPadShown($("#pad").hidden));
+$("#tbQSave").addEventListener("click", quickSave);
+$("#tbQLoad").addEventListener("click", quickLoad);
+$("#tbFast").addEventListener("click", () => setFast(!fastOn));
+$("#tbRot").addEventListener("click", () => {
+  rotOn = !rotOn; prefs.rot = rotOn; savePrefs(); $("#tbRot").classList.toggle("on", rotOn); relayout();
+  toast(rotOn ? "가로 화면으로 돌렸어요" : "원래 방향으로 돌아왔어요", 1200);
+});
+function setImm(on) { gsEl.classList.toggle("imm", on); prefs.menuHidden = on; savePrefs(); relayout(); }
+$("#tbFull").addEventListener("click", () => { setImm(true); toast("메뉴를 숨겼어요 · ≡ 버튼으로 다시 보기", 1600); });
+$("#immExit").addEventListener("click", () => setImm(false));
+let pausedByUser = false;
+$("#tbPause").addEventListener("click", () => {
+  const e = emu(); if (!e || !e.started) return;
+  pausedByUser = !pausedByUser;
+  try { pausedByUser ? e.pause() : e.play(); } catch (_) {}
+  $("#icoPause").innerHTML = pausedByUser ? '<path d="M8 5.5v13l10-6.5z"/>' : '<path d="M9 6v12M15 6v12"/>';
+  $("#tbPause").classList.toggle("on", pausedByUser);
+  toast(pausedByUser ? "일시정지" : "계속", 900);
+});
+$("#tbMenu").addEventListener("click", () => $("#gsheet").classList.add("on"));
+$("#gbClose").addEventListener("click", () => $("#gsheet").classList.remove("on"));
+$("#gsheet").addEventListener("click", e => { if (e.target.id === "gsheet") $("#gsheet").classList.remove("on"); });
+$("#gbQuit").addEventListener("click", () => {
+  $("#gbQuit").textContent = "저장 중…"; saveSrm();
+  try { sessionStorage.setItem("ps1noauto", "1"); } catch (e) {}
+  setTimeout(() => location.reload(), 600);
+});
+$("#gbExport").addEventListener("click", () => {
+  const m = gm(); if (!m) return;
+  let data = null; try { data = m.getSaveFile(); } catch (e) {}
+  if (!data || !data.length) { toast("아직 메모리카드 세이브가 없어요", 1600); return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data])); a.download = (cur ? cur.g.title : "ps1") + " 메모리카드.srm";
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+});
+$("#gbImport").addEventListener("click", () => { const f = $("#srmFile"); f.value = ""; f.click(); });
+$("#srmFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; const m = gm(); if (!f || !m) return;
+  if (!confirm("지금 메모리카드를 이 파일로 바꿀까요? (게임 안에서 다시 불러와야 적용돼요)")) return;
+  try {
+    const path = m.getSaveFilePath(); const u8 = new Uint8Array(await f.arrayBuffer());
+    try { m.FS.unlink(path); } catch (_) {}
+    m.FS.writeFile(path, u8); m.loadSaveFiles();
+    toast("메모리카드를 가져왔어요", 1800);
+  } catch (err) { toast("가져오지 못했어요", 1800); }
+});
+bindSeg($("#segFit"), prefs.fit === "fill" ? "fill" : "43", v => { prefs.fit = v; savePrefs(); relayout(); });
+bindSeg($("#segFilter"), prefs.filter || "sharp", v => { prefs.filter = v; savePrefs(); const e = emu(); if (e && e.started) try { e.changeSettingOption("shader", FILTERS[v]); } catch (_) {} });
+bindSeg($("#segFF"), prefs.ff || "3", v => { prefs.ff = v; savePrefs(); if (fastOn) setFast(true); });
+bindSeg($("#segPadSize"), prefs.padSize || "m", v => { prefs.padSize = v; savePrefs(); applyLayout(); });
+bindSeg($("#segSound"), prefs.sound === "off" ? "off" : "on", v => { prefs.sound = v; savePrefs(); applySound(); });
+function applySound() { const e = emu(); if (e && e.started) try { e.setVolume(prefs.sound === "off" ? 0 : 1); } catch (_) {} }
+function applyGamePrefs() {
+  applySound();
+  const e = emu();
+  try { if (e && e.getSettingValue("shader") !== (FILTERS[prefs.filter] || FILTERS.sharp)) e.changeSettingOption("shader", FILTERS[prefs.filter] || FILTERS.sharp); } catch (_) {}
+}
+$("#tbRot").classList.toggle("on", rotOn);
+$("#pad").hidden = !!prefs.padHidden; $("#tbPad").classList.toggle("on", !prefs.padHidden);
+gsEl.classList.toggle("qhid", !!prefs.qhid);
+if (prefs.menuHidden) gsEl.classList.add("imm");
+
+// ── 화면 배치 ──
 function placeRot() {
-  const g = $("#gamewrap");
-  const vw = window.visualViewport ? Math.round(visualViewport.width) : innerWidth;
-  const vh = window.visualViewport ? Math.round(visualViewport.height) : innerHeight;
-  const active = rotOn && vw < vh;
-  if (active) {
+  if (rotOn) {
+    const vw = window.visualViewport ? Math.round(visualViewport.width) : innerWidth;
+    const vh = window.visualViewport ? Math.round(visualViewport.height) : innerHeight;
+    if (vw > vh) { gsEl.classList.remove("rot", "rotgap"); gsEl.style.width = gsEl.style.height = gsEl.style.transform = ""; return; }
     // 홈 화면 앱(iOS)은 아래쪽 일부를 못 그리는 경우가 있어 그만큼 반대쪽도 비워 가운데 맞춤
     const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
     const longSide = Math.max(screen.width || 0, screen.height || 0);
     let gap = standalone ? longSide - vh : 0;
     if (!(gap > 8 && gap < 120)) gap = 0;
-    g.classList.add("rot"); g.classList.toggle("rotgap", gap > 0);
-    g.style.width = (vh - gap) + "px"; g.style.height = vw + "px";
-    g.style.transform = `translate(${vw}px, ${gap}px) rotate(90deg)`;
+    gsEl.classList.add("rot"); gsEl.classList.toggle("rotgap", gap > 0);
+    gsEl.style.width = (vh - gap) + "px"; gsEl.style.height = vw + "px";
+    gsEl.style.transform = `translate(${vw}px, ${gap}px) rotate(90deg)`;
   } else {
-    g.classList.remove("rot", "rotgap");
-    g.style.width = g.style.height = g.style.transform = "";
+    gsEl.classList.remove("rot", "rotgap");
+    gsEl.style.width = gsEl.style.height = gsEl.style.transform = "";
   }
-  window.__ejsRot = active;
-  schedFit();
-  $("#rotBtn").classList.toggle("on", rotOn);
 }
-let rotRaf = 0;
-function schedRot() { cancelAnimationFrame(rotRaf); rotRaf = requestAnimationFrame(placeRot); }
-addEventListener("resize", schedRot);
-addEventListener("orientationchange", () => setTimeout(placeRot, 250));
-if (window.visualViewport) visualViewport.addEventListener("resize", schedRot);
-$("#rotBtn").onclick = () => {
-  rotOn = !rotOn; try { localStorage.setItem("ps1rot", rotOn ? "1" : "0"); } catch (e) {}
+function applyLayout() {
+  if (!document.body.classList.contains("playing")) return;
   placeRot();
-  // 에뮬레이터에 크기가 바뀌었다고 알려 화면·버튼 배치를 다시 계산
-  setTimeout(() => window.dispatchEvent(new Event("resize")), 30);
-  if (innerWidth > innerHeight) toast(rotOn ? "폰을 세로로 들면 가로 화면으로 돌아가요" : "회전 보기 꺼짐", 1600);
-  else toast(rotOn ? "가로 화면으로 돌렸어요" : "원래 방향으로 돌아왔어요", 1200);
-};
-// ───────── 가로 화면 꽉 채우기 (선택) ─────────
-// 기본은 원래 비율(4:3)을 지킴. 왼쪽 위 ⤢ 버튼으로 켜면 가로 화면에서 양옆 끝까지 늘려 보여줌
-// 에뮬레이터에는 캔버스를 4:3 크기로 알려 검은 띠 없이 그리게 하고, 보이는 모양만 옆으로 늘림
-const fillOn = () => { try { return localStorage.getItem("ps1fill") === "1"; } catch (e) { return false; } };
-function fitCanvas() {
-  const gw = $("#gamewrap"), c = gw.querySelector("canvas.ejs_canvas");
-  if (!c || !c.parentElement) return;
-  const box = c.parentElement;
-  const opened = []; for (let el = box; el && el !== gw; el = el.parentElement) opened.push(el);
-  const reset = () => {
-    for (const k of ["position", "left", "top", "width", "height", "transform", "transformOrigin"]) c.style[k] = "";
-    box.style.position = ""; for (const el of opened) el.style.overflow = "";
-  };
-  reset();
-  $("#fillBtn").classList.toggle("on", fillOn());
-  if (!fillOn()) return;
-  const W = box.clientWidth, H = box.clientHeight;
-  let ar = 4 / 3;
-  try { const a = window.EJS_emulator.gameManager.getVideoDimensions("aspect"); if (a > 1 && a < 2) ar = a; } catch (e) {}
-  if (!(W && H && W / H > ar + 0.01)) return;
-  const w = Math.round(H * ar), full = gw.clientWidth;
-  box.style.position = "relative";
-  let x = 0; for (let el = box; el && el !== gw; el = el.offsetParent) x += el.offsetLeft;
-  const x0 = x + (W - w) / 2;
-  for (const el of opened) el.style.overflow = "visible";
-  // 기기 화소만큼 크게 그린 뒤 줄여서 보여줌 (선명도 유지)
-  const d = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--dpr")) || 1;
-  Object.assign(c.style, { position: "absolute", left: (W - w) / 2 + "px", top: "0", width: w * d + "px", height: H * d + "px",
-    transformOrigin: "0 0", transform: `translateX(${-x0}px) scale(${full / (w * d)}, ${1 / d})` });
-}
-$("#fillBtn").onclick = () => {
-  const on = !fillOn(); try { localStorage.setItem("ps1fill", on ? "1" : "0"); } catch (e) {}
-  fitCanvas();
-  toast(on ? "화면 꽉 채우기 (옆으로 늘어나요)" : "원래 비율(4:3)로 보기", 1500);
-};
-let fitRaf = 0;
-function schedFit() { cancelAnimationFrame(fitRaf); fitRaf = requestAnimationFrame(fitCanvas); }
-if (window.ResizeObserver) new ResizeObserver(schedFit).observe($("#game"));
+  const W = gsEl.offsetWidth || innerWidth, H = gsEl.offsetHeight || innerHeight;
+  if (!W || !H) return;
+  const landscape = W > H;
+  gsEl.classList.toggle("land", landscape);
+  const wrap = $("#screenWrap"), box = $("#ejsBox");
+  const fill = prefs.fit === "fill";
+  const ar = 4 / 3;
+  const scale = { s: 0.8, m: 1, l: 1.2 }[prefs.padSize || "m"];
+  let aw, ah;
+  if (landscape) { wrap.style.height = ""; aw = wrap.offsetWidth || W; ah = wrap.offsetHeight || H; }
+  else {
+    const tb = gsEl.classList.contains("imm") ? 0 : ($("#toolbar").offsetHeight || 46);
+    aw = W; ah = Math.round(W / ar);
+    const maxH = H - tb - 250; // 아래 패드 자리 확보
+    if (fill && maxH > ah) ah = Math.min(maxH, Math.round(W * 0.95));
+    wrap.style.height = ah + "px";
+  }
+  // 게임은 항상 4:3로 그리고, '꽉 채우기'면 보이는 모양만 늘림 (선명도 유지)
+  const w = Math.floor(Math.min(aw, ah * ar)), h = Math.floor(w / ar);
+  box.style.width = w + "px"; box.style.height = h + "px";
+  box.style.transform = fill ? `scale(${aw / w}, ${ah / h})` : "";
 
-placeRot();
+  const dp = $("#dpad"), ab = $("#abtns"), pills = $("#pills"), qp = $("#qpills"), qs = $("#qshow"), sl = $("#shL"), sr = $("#shR");
+  dp.style.transform = ab.style.transform = `scale(${scale})`;
+  sl.style.transform = sr.style.transform = `scale(${Math.min(scale, 1.1)})`;
+  if (landscape) {
+    dp.style.transformOrigin = "left bottom"; ab.style.transformOrigin = "right bottom";
+    sl.style.transformOrigin = "left bottom"; sr.style.transformOrigin = "right bottom";
+    const inX = Math.round(40 + Math.max(0, W - 700) * 0.25), inY = Math.round(Math.max(22, H * 0.12));
+    const tbW = gsEl.classList.contains("imm") ? 0 : 48;
+    const side = "max(var(--sal), var(--sar))";
+    dp.style.left = `calc(${inX}px + ${side})`; dp.style.top = ""; dp.style.bottom = `calc(${inY}px + var(--sab))`;
+    ab.style.right = `calc(${inX + tbW}px + ${side})`; ab.style.top = ""; ab.style.bottom = `calc(${inY - 4}px + var(--sab))`;
+    const shY = inY + Math.round(170 * scale) + 16;
+    sl.style.left = `calc(${inX}px + ${side})`; sl.style.right = ""; sl.style.top = ""; sl.style.bottom = `calc(${shY}px + var(--sab))`;
+    sr.style.right = `calc(${inX + tbW}px + ${side})`; sr.style.left = ""; sr.style.top = ""; sr.style.bottom = `calc(${shY}px + var(--sab))`;
+    pills.style.top = ""; pills.style.bottom = "calc(10px + var(--sab))";
+    qp.style.bottom = ""; qp.style.top = "calc(8px + var(--sat))";
+    qs.style.bottom = ""; qs.style.top = "calc(4px + var(--sat))";
+  } else {
+    const ch = $("#controls").offsetHeight || 300;
+    const cy = Math.max(130, ch * 0.5 + 6);
+    dp.style.transformOrigin = "left center"; ab.style.transformOrigin = "right center";
+    sl.style.transformOrigin = "left top"; sr.style.transformOrigin = "right top";
+    dp.style.left = "calc(20px + var(--sal))"; dp.style.bottom = ""; dp.style.top = (cy - 84) + "px";
+    ab.style.right = "calc(18px + var(--sar))"; ab.style.bottom = ""; ab.style.top = (cy - 85) + "px";
+    sl.style.left = "calc(14px + var(--sal))"; sl.style.right = ""; sl.style.bottom = ""; sl.style.top = "12px";
+    sr.style.right = "calc(14px + var(--sar))"; sr.style.left = ""; sr.style.bottom = ""; sr.style.top = "12px";
+    pills.style.bottom = ""; pills.style.top = "12px";
+    qp.style.top = ""; qp.style.bottom = "calc(12px + var(--sab))";
+    qs.style.top = ""; qs.style.bottom = "calc(8px + var(--sab))";
+  }
+}
+let relayT = [];
+function relayout() {
+  applyLayout();
+  relayT.forEach(clearTimeout);
+  relayT = [60, 200, 450, 900].map(ms => setTimeout(applyLayout, ms));
+}
+addEventListener("resize", relayout);
+addEventListener("orientationchange", relayout);
+if (window.visualViewport) visualViewport.addEventListener("resize", relayout);
+try { new ResizeObserver(() => applyLayout()).observe(gsEl); } catch (e) {}
+// 게임 화면에서 확대·스크롤 막기
+document.addEventListener("gesturestart", e => e.preventDefault());
+document.addEventListener("touchmove", e => { if (document.body.classList.contains("playing") && !e.target.closest("#gsheet")) e.preventDefault(); }, { passive: false });
 
 // ───────── 오른쪽 위 FPS(프레임) 표시 끄기 ─────────
 function hideFps() {
