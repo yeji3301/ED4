@@ -110,7 +110,7 @@
     background:transparent; padding:calc(6px + var(--sat)) calc(6px + var(--sar)) calc(6px + var(--sab)) 0; justify-content:flex-start; pointer-events:none; }
   #gs.land #toolbar .grp { flex-direction:column; pointer-events:auto; }
   #gs.land #toolbar .grp + .grp { margin-top:auto; }
-  #gs.land .tb { height:36px; background:rgba(20,21,25,.32); margin-bottom:4px; opacity:.78; -webkit-backdrop-filter:blur(2px); backdrop-filter:blur(2px); }
+  #gs.land .tb { height:36px; background:rgba(20,21,25,.32); margin-bottom:4px; opacity:.78; }
   #gs.land #stage { position:absolute; inset:0; }
   #gs.land #screenWrap { position:absolute; inset:0; height:auto !important; }
   #gs.land #controls { position:absolute; inset:0; pointer-events:none; }
@@ -211,6 +211,7 @@
   <div id="gsheet">
     <div class="gcard">
       <h3>설정</h3>
+      <div class="grow"><span>전력</span><div class="seg" id="segPower"><button data-v="save">절전</button><button data-v="norm">보통</button><button data-v="high">고화질</button></div></div>
       <div class="grow"><span>화면 맞춤</span><div class="seg" id="segFit"><button data-v="43">원래 비율</button><button data-v="fill">꽉 채우기</button></div></div>
       <div class="grow"><span>화면 필터</span><div class="seg" id="segFilter"><button data-v="sharp">선명하게</button><button data-v="smooth">부드럽게</button><button data-v="dot">도트</button></div></div>
       <div class="grow"><span>빨리감기</span><div class="seg" id="segFF"><button data-v="2">2배</button><button data-v="3">3배</button><button data-v="5">최대</button></div></div>
@@ -649,7 +650,8 @@ async function launch(g, discIdx) {
   };
   // 화면 필터 · 메모리카드 30초마다 저장 · 에뮬레이터 자체 화면 패드는 끔(아래 패드를 씀)
   window.EJS_defaultOptions = Object.assign({}, window.EJS_defaultOptions, {
-    shader: FILTERS[prefs.filter] || FILTERS.sharp, "save-save-interval": "30", "virtual-gamepad": "disabled" });
+    shader: FILTERS[prefs.filter] || FILTERS.sharp, "save-save-interval": "30", "virtual-gamepad": "disabled",
+    pcsx_rearmed_frameskip_type: POWER[prefs.power || "norm"].skip });
   window.EJS_Buttons = { netplay: false, cacheManager: false };
   window.EJS_onGameStart = () => {
     busy(false); relayout();
@@ -674,7 +676,14 @@ async function launch(g, discIdx) {
   const s = document.createElement("script"); s.src = "data/loader.js"; document.body.appendChild(s);
 }
 
-document.documentElement.style.setProperty("--dpr", String(Math.min(3, Math.max(1, Math.round((window.devicePixelRatio || 1) * 100) / 100))));
+// 전력 모드: 화면을 그리는 해상도(기기 화소 대비)와 프레임 건너뛰기
+//  절전 = 1.5배 해상도 + 느려질 때만 프레임 건너뛰기 / 보통 = 2배 / 고화질 = 기기 최대(3배)
+const POWER = { save: { scale: 1.5, skip: "auto" }, norm: { scale: 2, skip: "disabled" }, high: { scale: 3, skip: "disabled" } };
+function applyDpr() {
+  const p = POWER[(window.prefs && prefs.power) || "norm"] || POWER.norm;
+  const d = Math.min(p.scale, Math.max(1, window.devicePixelRatio || 1));
+  document.documentElement.style.setProperty("--dpr", String(Math.round(d * 100) / 100));
+}
 
 // ───────── 게임 화면 (영웅전설4와 같은 구성) ─────────
 let cur = null; // 지금 하고 있는 게임 { g, disc }
@@ -686,6 +695,8 @@ try {
   if (prefs.fit === undefined) prefs.fit = localStorage.getItem("ps1fill") === "1" ? "fill" : "43";
 } catch (e) {}
 function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (e) {} }
+window.prefs = prefs;
+applyDpr();
 const FILTERS = { sharp: "선명하게 (추천)", smooth: "부드럽게", dot: "disabled" };
 const SMOOTH_GLSL = SHARP_GLSL.replace("vec2 k = max(floor(OutputSize / InputSize), vec2(1.0));", "vec2 k = vec2(1.0);");
 const emu = () => window.EJS_emulator;
@@ -810,14 +821,23 @@ let pausedByUser = false;
 $("#tbPause").addEventListener("click", () => {
   const e = emu(); if (!e || !e.started) return;
   pausedByUser = !pausedByUser;
-  try { pausedByUser ? e.pause() : e.play(); } catch (_) {}
+  autoPause();
   $("#icoPause").innerHTML = pausedByUser ? '<path d="M8 5.5v13l10-6.5z"/>' : '<path d="M9 6v12M15 6v12"/>';
   $("#tbPause").classList.toggle("on", pausedByUser);
   toast(pausedByUser ? "일시정지" : "계속", 900);
 });
-$("#tbMenu").addEventListener("click", () => $("#gsheet").classList.add("on"));
-$("#gbClose").addEventListener("click", () => $("#gsheet").classList.remove("on"));
-$("#gsheet").addEventListener("click", e => { if (e.target.id === "gsheet") $("#gsheet").classList.remove("on"); });
+// 설정 창이 열려 있거나 앱이 뒤로 가면 잠시 멈춰서 배터리 절약 (직접 일시정지한 경우는 그대로 둠)
+let sheetOpen = false;
+function autoPause() {
+  const e = emu(); if (!e || !e.started) return;
+  const stop = pausedByUser || sheetOpen || document.visibilityState === "hidden";
+  try { if (stop && !e.paused) e.pause(true); else if (!stop && e.paused) e.play(true); } catch (_) {}
+}
+document.addEventListener("visibilitychange", autoPause);
+function openGSheet(on) { sheetOpen = on; $("#gsheet").classList.toggle("on", on); autoPause(); }
+$("#tbMenu").addEventListener("click", () => openGSheet(true));
+$("#gbClose").addEventListener("click", () => openGSheet(false));
+$("#gsheet").addEventListener("click", e => { if (e.target.id === "gsheet") openGSheet(false); });
 $("#gbQuit").addEventListener("click", () => {
   $("#gbQuit").textContent = "저장 중…"; saveSrm();
   try { sessionStorage.setItem("ps1noauto", "1"); } catch (e) {}
@@ -841,6 +861,11 @@ $("#srmFile").addEventListener("change", async e => {
     m.FS.writeFile(path, u8); m.loadSaveFiles();
     toast("메모리카드를 가져왔어요", 1800);
   } catch (err) { toast("가져오지 못했어요", 1800); }
+});
+bindSeg($("#segPower"), prefs.power || "norm", v => {
+  prefs.power = v; savePrefs(); applyDpr();
+  const e = emu(); if (e && e.started) try { e.changeSettingOption("pcsx_rearmed_frameskip_type", POWER[v].skip); } catch (_) {}
+  toast({ save: "절전: 해상도를 낮추고 느릴 땐 프레임을 건너뛰어요", norm: "보통", high: "고화질: 배터리를 더 써요" }[v], 1800);
 });
 bindSeg($("#segFit"), prefs.fit === "fill" ? "fill" : "43", v => { prefs.fit = v; savePrefs(); relayout(); });
 bindSeg($("#segFilter"), prefs.filter || "sharp", v => { prefs.filter = v; savePrefs(); const e = emu(); if (e && e.started) try { e.changeSettingOption("shader", FILTERS[v]); } catch (_) {} });
