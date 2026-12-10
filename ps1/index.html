@@ -212,7 +212,7 @@
     <div class="gcard">
       <h3>설정</h3>
       <div class="grow"><span>전력</span><div class="seg" id="segPower"><button data-v="save">절전</button><button data-v="norm">보통</button><button data-v="high">고화질</button></div></div>
-      <div class="grow"><span>화면 맞춤</span><div class="seg" id="segFit"><button data-v="43">원래 비율</button><button data-v="fill">꽉 채우기</button></div></div>
+      <div class="grow"><span>화면 맞춤</span><div class="seg" id="segFit"><button data-v="43">원래 비율</button><button data-v="wide">넓게</button><button data-v="fill">꽉 채우기</button></div></div>
       <div class="grow"><span>화면 필터</span><div class="seg" id="segFilter"><button data-v="sharp">선명하게</button><button data-v="smooth">부드럽게</button><button data-v="dot">도트</button></div></div>
       <div class="grow"><span>빨리감기</span><div class="seg" id="segFF"><button data-v="2">2배</button><button data-v="3">3배</button><button data-v="5">최대</button></div></div>
       <div class="grow"><span>패드 크기</span><div class="seg" id="segPadSize"><button data-v="s">작게</button><button data-v="m">보통</button><button data-v="l">크게</button></div></div>
@@ -692,7 +692,9 @@ const prefs = (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY) ||
 // 예전 설정 이어받기
 try {
   if (prefs.rot === undefined) prefs.rot = localStorage.getItem("ps1rot") === "1";
-  if (prefs.fit === undefined) prefs.fit = localStorage.getItem("ps1fill") === "1" ? "fill" : "43";
+  if (prefs.fit === undefined) prefs.fit = localStorage.getItem("ps1fill") === "1" ? "fill" : "wide";
+  // 가로 화면 기본을 '넓게'로 (한 번만 바꿈)
+  if (prefs.fitV !== 2) { if (prefs.fit !== "fill") prefs.fit = "wide"; prefs.fitV = 2; }
 } catch (e) {}
 function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (e) {} }
 window.prefs = prefs;
@@ -867,7 +869,7 @@ bindSeg($("#segPower"), prefs.power || "norm", v => {
   const e = emu(); if (e && e.started) try { e.changeSettingOption("pcsx_rearmed_frameskip_type", POWER[v].skip); } catch (_) {}
   toast({ save: "절전: 해상도를 낮추고 느릴 땐 프레임을 건너뛰어요", norm: "보통", high: "고화질: 배터리를 더 써요" }[v], 1800);
 });
-bindSeg($("#segFit"), prefs.fit === "fill" ? "fill" : "43", v => { prefs.fit = v; savePrefs(); relayout(); });
+bindSeg($("#segFit"), ["43", "wide", "fill"].includes(prefs.fit) ? prefs.fit : "wide", v => { prefs.fit = v; savePrefs(); relayout(); });
 bindSeg($("#segFilter"), prefs.filter || "sharp", v => { prefs.filter = v; savePrefs(); const e = emu(); if (e && e.started) try { e.changeSettingOption("shader", FILTERS[v]); } catch (_) {} });
 bindSeg($("#segFF"), prefs.ff || "3", v => { prefs.ff = v; savePrefs(); if (fastOn) setFast(true); });
 bindSeg($("#segPadSize"), prefs.padSize || "m", v => { prefs.padSize = v; savePrefs(); applyLayout(); });
@@ -910,7 +912,8 @@ function applyLayout() {
   const landscape = W > H;
   gsEl.classList.toggle("land", landscape);
   const wrap = $("#screenWrap"), box = $("#ejsBox");
-  const fill = prefs.fit === "fill";
+  const mode = ["43", "wide", "fill"].includes(prefs.fit) ? prefs.fit : "wide";
+  const fill = mode === "fill";
   const ar = 4 / 3;
   const scale = { s: 0.8, m: 1, l: 1.2 }[prefs.padSize || "m"];
   let aw, ah;
@@ -922,10 +925,14 @@ function applyLayout() {
     if (fill && maxH > ah) ah = Math.min(maxH, Math.round(W * 0.95));
     wrap.style.height = ah + "px";
   }
-  // 게임은 항상 4:3로 그리고, '꽉 채우기'면 보이는 모양만 늘림 (선명도 유지)
-  const w = Math.floor(Math.min(aw, ah * ar)), h = Math.floor(w / ar);
+  // 보이는 크기: 원래 비율 = 4:3 / 넓게 = 3:2 (가로 화면에서 옆으로 12.5%만 늘려 거의 티 안 남) / 꽉 채우기 = 빈 곳 없이
+  let dw, dh;
+  if (fill) { dw = aw; dh = ah; }
+  else { const dar = mode === "wide" && landscape ? 1.5 : ar; dw = Math.floor(Math.min(aw, ah * dar)); dh = Math.floor(dw / dar); }
+  // 게임은 항상 4:3로 그리고 보이는 모양만 옆으로 늘림 (선명도 유지)
+  const h = dh, w = Math.round(dh * ar);
   box.style.width = w + "px"; box.style.height = h + "px";
-  box.style.transform = fill ? `scale(${aw / w}, ${ah / h})` : "";
+  box.style.transform = Math.abs(dw - w) > 1 ? `scale(${dw / w}, 1)` : "";
 
   const dp = $("#dpad"), ab = $("#abtns"), pills = $("#pills"), qp = $("#qpills"), qs = $("#qshow"), sl = $("#shL"), sr = $("#shR");
   dp.style.transform = ab.style.transform = `scale(${scale})`;
